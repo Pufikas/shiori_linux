@@ -6,6 +6,7 @@ import { store, subscribe } from "../store.js";
 import { call, flashLabel } from "../ui.js";
 import { t } from "../i18n.js";
 import { openClipEditor } from "../components/clip-editor.js";
+import { actualHotkey } from "../components/hotkey-input.js";
 
 const TEMPLATE = await template("screenshots");
 
@@ -164,7 +165,7 @@ async function reload(select = null) {
   const data = await call("list_screenshots", { key: filterKey || null });
 
   games = data.games;
-  hotkey = data.hotkey;
+  hotkey = await actualHotkey("screenshot", data.hotkey);
   names = new Map(games.map((g) => [g.key, g.name]));
   if (data.extra) {
     names.set(data.extra.key, data.extra.name);

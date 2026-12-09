@@ -140,3 +140,16 @@ export function platformHotkey(action, value, onChange) {
   
   return box;
 }
+
+// get user's configured key
+export async function actualHotkey(action, configured) {
+  try {
+    const map = await call("portal_triggers");
+    if (Object.keys(map).length > 0) {
+      return map[action] || "";
+    }
+  } catch (e) {
+    console.log("portal_triggers failed", e);
+  }
+  return configured;
+}

@@ -13,6 +13,7 @@ import {
   balloonStyle,
   playBalloon,
 } from "../balloon-style.js";
+import { isLinux } from "../components/welcome.js";
 
 const TEMPLATE = await template("mascots");
 
@@ -51,6 +52,25 @@ const LINE_ORDERS = [
   ["shuffle", "Shuffled"],
   ["order", "In order"],
 ];
+
+// linux only warn
+function warnLinux() {
+  const answer = openDialog({
+      title: "Not fully implemented",
+      body: el(
+        "p",
+        { class: "muted" },
+        t("Mascots are experimental on Linux and may crash the app.")
+      ),
+      actions: [
+        { label: "Got it", value: true },
+      ],
+    });
+  
+  if (answer !== true) {
+    return;
+  }
+}
 
 function choice(list, current, onPick) {
   const select = el(
@@ -244,6 +264,7 @@ function options() {
 }
 
 async function load({ fresh = false } = {}) {
+  if (isLinux) warnLinux();
   const [items, personalities, aiReady] = await Promise.all([
     call("list_mascots"),
     call("mascot_personalities"),

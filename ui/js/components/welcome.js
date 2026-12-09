@@ -64,3 +64,7 @@ export async function welcome() {
   });
   await call("update_settings", { changes: { welcome_done: true } });
 }
+
+export const platform = await call("platform");
+export const isLinux = platform === "linux";
+document.documentElement.dataset.os = platform;

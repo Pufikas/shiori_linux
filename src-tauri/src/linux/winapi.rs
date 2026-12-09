@@ -216,7 +216,7 @@ pub fn is_window_visible(h: isize) -> bool {
     h > 0 && fs::metadata(format!("/proc/{h}")).is_ok()
 }
 
-/// mo focus info on wayland, pretend the running steam game is focused.
+/// no focus info on wayland, pretend the running steam game is focused.
 pub fn foreground_window() -> isize {
     running_games().first().map(|g| g.pid as isize).unwrap_or(0)
 }

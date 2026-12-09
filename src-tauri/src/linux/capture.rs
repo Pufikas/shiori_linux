@@ -19,7 +19,7 @@ pub fn capture_window(_handle: isize) -> Result<RgbImage, String> {
     ];
 
     let mut last = String::from(
-        "no screenshot tool found: install grim (sway/Hyprland), spectacle (KDE) or gnome-screenshot (GNOME)",
+        "no screenshot tool found: install spectacle (KDE) or gnome-screenshot (GNOME)",
     );
     for (program, args) in tools {
         let _ = std::fs::remove_file(&file);

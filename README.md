@@ -70,6 +70,18 @@ The app updates itself. Full guide: [Install](https://shioridocs.vercel.app/inst
 
 ## Linux (experimental)
 
+Modified in mind to work under KDE Plasma
+
+### Roadmap
+- [x] - Global Hotkeys
+- [x] - Screenshots
+- [ ] - Recording/clips
+- [ ] - Mascots, overlay popups
+- [ ] - Auto updates
+
+<details>
+<summary><b>For development</b></summary>
+
 Package requirements (see for your own distrobution):
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev gtk+3-devel libayatana-appindicator-glib xdotool-devel openssl-devel librsvg-devel
@@ -82,22 +94,11 @@ WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run dev
 GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run dev
 ```
 
-App is located at:
+App data is located at:
 ```
 /home/username/.local/share/moe.lenn.shiori/
 ```
-
-### What works
-- VN detection for Steam (native and proton/wine)
-- Discord Rich Presence
-- Tray icon, settings and the main UI
-
-### Roadmap
-- [ ] - Global Hotkeys
-- [ ] - Screenshots, recording, clips
-- [ ] - Mascots, overlay popups
-- [ ] - Auto updates
-
+<details>
 
 ## Everything it does
 

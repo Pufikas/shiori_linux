@@ -321,3 +321,8 @@ pub fn portal_triggers() -> std::collections::HashMap<String, String> {
 pub fn open_shortcut_settings() {
     crate::hotkey::open_shortcut_settings();
 }
+
+#[tauri::command]
+pub fn platform() -> &'static str {
+    std::env::consts::OS
+}
