@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::ffi::OsStr;
 use std::process::Command;
 
 pub struct Shortcut<'a> {
@@ -64,4 +65,12 @@ pub fn desktop_folder() -> PathBuf { home().join("Desktop") }
 
 pub fn create_shortcut(_dest: &Path, _shortcut: &Shortcut) -> Result<(), String> {
     Err("shortcuts not supported on Linux yet".into())
+}
+
+pub fn host_command(program: impl AsRef<OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    if let Some(appdir) = std::env::var_os("APPDIR") {
+        remove_appdir_from_env(&mut cmd, Path::new(&appdir));
+    }
+    cmd
 }

@@ -142,3 +142,11 @@ pub fn run_action(app: &tauri::AppHandle, name: &str) {
         other => eprintln!("unknown action: {other}"),
     }
 }
+
+pub fn trigger_for(action: &str) -> Option<String> {
+    portal_triggers()
+        .into_iter()
+        .find(|(id, _)| id == action)
+        .map(|(_, key)| key)
+        .filter(|key| !key.is_empty())
+}
