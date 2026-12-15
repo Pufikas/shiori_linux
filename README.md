@@ -72,15 +72,17 @@ The app updates itself. Full guide: [Install](https://shioridocs.vercel.app/inst
 
 Modified in mind to work under KDE Plasma
 
-### Roadmap
-- [x] - Global Hotkeys
-- [x] - Screenshots
-- [ ] - Recording/clips
-- [ ] - Mascots, overlay popups
-- [ ] - Auto updates
+### Known Issues
+- Mascots not working
+- Video thumbnails are missing
+- Missing clip editor
 
+#### Todos
+- Sync user defined keybinds via system settings to store.settings
+- Improve settings page (add codec, quality etc.. in the recording tab)
+
+<summary><b>For development on Linux</b></summary>
 <details>
-<summary><b>For development</b></summary>
 
 Package requirements (see for your own distrobution):
 ```bash
@@ -98,7 +100,7 @@ App data is located at:
 ```
 /home/username/.local/share/moe.lenn.shiori/
 ```
-<details>
+</details>
 
 ## Everything it does
 
@@ -111,7 +113,6 @@ App data is located at:
 | **Online** | Cloud backup · public profile and feed on [shiori.maia.moe](https://shiori.maia.moe) · VN Wrapped |
 | **Make it yours** | 16 themes or your own colors · background image · desktop mascots · 14 languages |
 
-<details>
 <summary><b>More screenshots</b></summary>
 
 <br>
