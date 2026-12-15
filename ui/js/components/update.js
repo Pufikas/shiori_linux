@@ -45,7 +45,7 @@ export async function offerUpdate({ quiet = true } = {}) {
   try {
     await invoke("install_update", { release });
   } catch (error) {
-    toast(t("Update failed: {error}", { error }), { error: true });
+    toast(t("Update failed: {error}", { error: t(String(error)) }), { error: true });
   }
   return "update";
 }

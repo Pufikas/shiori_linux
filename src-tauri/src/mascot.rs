@@ -18,7 +18,7 @@ use crate::lang;
 use crate::personalities::{self, Lines};
 use crate::state::{Shared, Snapshot};
 use crate::ui_windows::{self, Toast};
-use crate::winapi;
+use crate::desktop;
 
 pub(crate) const BUILT_IN: &[u8] = include_bytes!("../assets/mascot.png");
 pub(crate) const BUILT_IN_ID: &str = "default";
@@ -854,7 +854,7 @@ fn migrate_custom_image(shared: &Shared) {
 }
 
 fn default_position(width: u32, height: u32, near: (i32, i32), offset: &mut i32) -> (i32, i32) {
-    let (_, _, right, bottom) = winapi::work_area_at(near.0, near.1);
+    let (_, _, right, bottom) = desktop::work_area_at(near.0, near.1);
     let x = right - width as i32 - 40 - *offset;
     *offset += width as i32 + 20;
     (x, bottom - height as i32)
@@ -865,7 +865,7 @@ fn saved_position(value: Option<&Value>, width: u32, height: u32) -> Option<(i32
     let x = pos.first()?.as_i64()? as i32;
     let y = pos.get(1)?.as_i64()? as i32;
 
-    let (vx, vy, vw, vh) = winapi::virtual_screen();
+    let (vx, vy, vw, vh) = desktop::virtual_screen();
     let center_x = x + width as i32 / 2;
     let center_y = y + height as i32 / 2;
     let on_screen = center_x >= vx && center_x <= vx + vw && center_y >= vy && y <= vy + vh - 40;
@@ -996,7 +996,7 @@ fn apply_now(app: &AppHandle) {
         let token = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
         let (x, y) = saved_position(positions.get(id), width, height)
             .unwrap_or_else(|| {
-                let near = winapi::cursor_pos().unwrap_or((0, 0));
+                let near = desktop::cursor_pos().unwrap_or((0, 0));
                 default_position(width, height, near, &mut offset)
             });
         let view_only = view_only_of(&shared, id);
@@ -1061,8 +1061,8 @@ fn build_window(
 ) {
     crate::crash::event(format!("create {label}"));
     alive(label);
-    let built = WebviewWindowBuilder::new(app, label, WebviewUrl::App("mascot.html".into()))
-        .additional_browser_args(ui_windows::BROWSER_ARGS)
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("mascot.html".into()));
+    let built = crate::platform::with_browser_args(builder, ui_windows::BROWSER_ARGS)
         .title("Shiori RPC mascot")
         .decorations(false)
         .transparent(true)
@@ -1082,8 +1082,8 @@ fn build_window(
         }
     };
 
-    if let Ok(hwnd) = window.hwnd() {
-        winapi::hide_from_taskbar(hwnd.0 as isize);
+    if let Some(hwnd) = crate::platform::window_handle(&window) {
+        desktop::hide_from_taskbar(hwnd);
     }
     watch_webview(app, &window, label);
     let _ = window.set_size(PhysicalSize::new(width, height));
@@ -1099,32 +1099,16 @@ fn build_window(
 }
 
 fn watch_webview(app: &AppHandle, window: &tauri::WebviewWindow, label: &str) {
-    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PROCESS_FAILED_KIND;
-    use webview2_com::ProcessFailedEventHandler;
-
     let app = app.clone();
     let label = label.to_string();
-    let _ = window.with_webview(move |webview| unsafe {
-        let Ok(core) = webview.controller().CoreWebView2() else {
+    crate::platform::on_webview_failure(window, move |kind| {
+        if EXITING.load(Ordering::SeqCst) {
             return;
-        };
-        let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
-            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
-            if let Some(args) = args {
-                let _ = args.ProcessFailedKind(&mut kind);
-            }
-            if EXITING.load(Ordering::SeqCst) {
-                return Ok(());
-            }
-            let fatal = matches!(kind.0, 0 | 1 | 2 | 6);
-            crate::crash::event(format!("{label}: WebView2 process failed (kind {})", kind.0));
-            if fatal {
-                force_rebuild(&app, &label);
-            }
-            Ok(())
-        }));
-        let mut token = 0i64;
-        let _ = core.add_ProcessFailed(&handler, &mut token);
+        }
+        crate::crash::event(format!("{label}: WebView2 process failed (kind {kind})"));
+        if matches!(kind, 0 | 1 | 2 | 6) {
+            force_rebuild(&app, &label);
+        }
     });
 }
 
@@ -1142,7 +1126,7 @@ fn click_through_loop(app: &AppHandle, label: &str, token: u64) {
         if ticks % 50 == 0 {
             keep_on_top(app, &window);
         }
-        let (Some((cx, cy)), Ok(pos)) = (winapi::cursor_pos(), window.outer_position()) else {
+        let (Some((cx, cy)), Ok(pos)) = (desktop::cursor_pos(), window.outer_position()) else {
             continue;
         };
 
@@ -1172,8 +1156,8 @@ fn keep_on_top(app: &AppHandle, window: &tauri::WebviewWindow) {
     if !shared(app).config.lock().unwrap().bool("mascot_topmost") {
         return;
     }
-    if let Ok(hwnd) = window.hwnd() {
-        if winapi::ensure_topmost(hwnd.0 as isize) {
+    if let Some(hwnd) = crate::platform::window_handle(window) {
+        if desktop::ensure_topmost(hwnd) {
             crate::crash::note(format!("{} lost always-on-top", window.label()));
             ui_windows::keep_balloon_above(app, window);
         }
@@ -1581,14 +1565,14 @@ fn bring_on_screen(window: &tauri::WebviewWindow) {
     if saved_position(Some(&value), size.width, size.height).is_some() {
         return;
     }
-    let near = winapi::cursor_pos().unwrap_or((0, 0));
+    let near = desktop::cursor_pos().unwrap_or((0, 0));
     let (x, y) = default_position(size.width, size.height, near, &mut 0);
     crate::crash::event(format!("{} was off screen", window.label()));
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
 fn buried(window: &tauri::WebviewWindow) -> bool {
-    window.hwnd().is_ok_and(|hwnd| winapi::under_desktop(hwnd.0 as isize))
+    crate::platform::window_handle(window).is_some_and(desktop::under_desktop)
 }
 
 fn sample_points(alpha: &RgbaImage) -> Vec<(u32, u32, [u8; 3])> {
@@ -1612,13 +1596,13 @@ fn sample_points(alpha: &RgbaImage) -> Vec<(u32, u32, [u8; 3])> {
 
 fn drawn(window: &tauri::WebviewWindow, label: &str) -> Option<bool> {
     let points = with_characters(|characters| characters.get(label).map(|c| sample_points(&c.alpha)))?;
-    let front = winapi::foreground_window();
-    if points.len() < 4 || front == 0 || winapi::is_fullscreen(front) {
+    let front = desktop::foreground_window();
+    if points.len() < 4 || front == 0 || desktop::is_fullscreen(front) {
         return None;
     }
     let pos = window.outer_position().ok()?;
     let spots: Vec<(i32, i32)> = points.iter().map(|&(x, y, _)| (pos.x + x as i32, pos.y + y as i32)).collect();
-    let seen = winapi::screen_colors(&spots)?;
+    let seen = desktop::screen_colors(&spots)?;
     let close = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 40);
     let matching = points.iter().zip(&seen).filter(|((_, _, want), got)| close(*want, **got)).count();
     Some(matching * 4 >= points.len())
@@ -1693,17 +1677,17 @@ fn should_tuck(app: &AppHandle) -> bool {
     if !enabled || (apps.is_empty() && !fullscreen) {
         return false;
     }
-    let front = winapi::foreground_window();
-    let pid = winapi::window_pid(front);
+    let front = desktop::foreground_window();
+    let pid = desktop::window_pid(front);
     if front == 0 || pid == std::process::id() {
         return false;
     }
-    let exe = winapi::window_exe(front);
+    let exe = desktop::window_exe(front);
     let name = exe.rsplit('\\').next().unwrap_or("").to_lowercase();
     if !name.is_empty() && apps.contains(&name) {
         return true;
     }
-    if fullscreen && winapi::is_fullscreen(front) {
+    if fullscreen && desktop::is_fullscreen(front) {
         let snap = shared.snapshot();
         return !(snap.detected && (snap.pid == pid || snap.hwnd == front));
     }

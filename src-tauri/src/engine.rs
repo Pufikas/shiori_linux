@@ -20,7 +20,7 @@ use crate::steam;
 use crate::title_parser::{drop_words, parse, user_rules, TitleInfo};
 use crate::vndb::{best_match, VnResult};
 use crate::vndb_list;
-use crate::winapi::{self, WindowInfo};
+use crate::desktop::{self, WindowInfo};
 
 const KNOWN_GAME_SCORE: u32 = 1000;
 
@@ -101,8 +101,8 @@ impl Watcher {
 
         let mut held = None;
         if let Some((hwnd, engine)) = self.locked.clone() {
-            if winapi::is_window_visible(hwnd) {
-                let title = winapi::window_title(hwnd);
+            if desktop::is_window_visible(hwnd) {
+                let title = desktop::window_title(hwnd);
                 if !title.trim().is_empty() {
                     if !recheck {
                         return self.emit(hwnd, title, engine, None);
@@ -113,7 +113,7 @@ impl Watcher {
             self.locked = None;
         }
 
-        let windows: Vec<WindowInfo> = winapi::list_top_level_windows()
+        let windows: Vec<WindowInfo> = desktop::list_top_level_windows()
             .into_iter()
             .filter(|w| !settings.blacklist.contains(&normalize_exe(w.exe())))
             .filter(|w| settings.manual || !is_windows_app(&w.exe_path))
@@ -128,7 +128,7 @@ impl Watcher {
         if let Some((hwnd, engine, title)) = held {
             let same_game = picked
                 .as_ref()
-                .is_some_and(|(win, _)| win.pid == winapi::window_pid(hwnd));
+                .is_some_and(|(win, _)| win.pid == desktop::window_pid(hwnd));
             if !same_game {
                 self.locked = Some((hwnd, engine.clone()));
                 return self.emit(hwnd, title, engine, None);
@@ -169,7 +169,7 @@ impl Watcher {
         self.last_key = Some(key);
 
         let win = win.or_else(|| {
-            winapi::list_top_level_windows()
+            desktop::list_top_level_windows()
                 .into_iter()
                 .find(|w| w.hwnd == hwnd)
         })?;
@@ -898,9 +898,9 @@ impl Engine {
         let now = now_f();
 
         let focused = !(enabled && snap.detected) || {
-            let front = winapi::foreground_window();
+            let front = desktop::foreground_window();
             front != 0
-                && (front == snap.hwnd || (snap.pid != 0 && winapi::window_pid(front) == snap.pid))
+                && (front == snap.hwnd || (snap.pid != 0 && desktop::window_pid(front) == snap.pid))
         };
 
         if focused {

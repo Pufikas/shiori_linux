@@ -13,16 +13,11 @@ mod title_parser;
 mod vndb;
 mod vndb_list;
 
-mod capture;
-mod clip;
 mod clip_edit;
-mod clipboard;
-mod hotkey;
-mod shell;
-mod sound;
-mod winapi;
+mod platform;
 
-mod autostart;
+use platform::{autostart, capture, clip, clipboard, desktop, hotkey, recorder, shell, sound};
+
 mod backup;
 mod cloud;
 mod images;
@@ -35,7 +30,6 @@ mod mascot;
 mod mascot_pack;
 mod personalities;
 mod reco;
-mod recorder;
 mod screenshots;
 mod updater;
 mod walkthrough;
@@ -169,9 +163,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     if !cfg!(debug_assertions) {
         if data_dir_override().is_none() {
             autostart::refresh();
-            updater::sync_installed_version();
+            platform::self_update::sync_installed_version();
         }
-        updater::clean_leftovers();
+        platform::self_update::clean_leftovers();
     }
     cutout::clean_unfinished(&shared);
     recorder::clean_unfinished(&shared);
@@ -209,8 +203,8 @@ fn import_old_data(data_dir: &std::path::Path) {
 }
 
 fn main() {
-    updater::wait_for_previous();
-    if updater::heal_name() {
+    platform::self_update::wait_for_previous();
+    if platform::self_update::heal_name() {
         return;
     }
     shell::set_app_id();

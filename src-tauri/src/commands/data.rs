@@ -7,6 +7,7 @@ use tauri::AppHandle;
 use super::app::{allow_screenshot_folder, quit_app};
 use super::{blocking, SharedState};
 use crate::state::Cmd;
+use crate::platform::self_update;
 use crate::updater::{self, Notes, Release};
 use crate::{backup, mascot};
 
@@ -52,7 +53,7 @@ pub fn backup_folder(shared: SharedState) -> String {
 
 #[tauri::command]
 pub async fn check_update() -> Result<Option<Release>, String> {
-    blocking(updater::find_update).await
+    blocking(self_update::find_update).await
 }
 
 #[tauri::command]
@@ -63,11 +64,11 @@ pub async fn install_update(
 ) -> Result<(), String> {
     let path = blocking(move || {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        updater::download(&release, &updater::staging_path(&exe))
+        self_update::download(&release, &self_update::staging_path(&exe))
     })
     .await?;
 
-    updater::install(&path)?;
+    self_update::install(&path)?;
     quit_app(&app, &shared);
     Ok(())
 }

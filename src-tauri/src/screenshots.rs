@@ -429,7 +429,7 @@ fn capture_and_save(
         return Err("No visual novel is running.".into());
     }
 
-    let window = crate::winapi::content_window(snap.hwnd);
+    let window = crate::desktop::content_window(snap.hwnd);
     let img = capture::capture_window(window)?;
     let area = capture::client_rect_on_screen(window);
 

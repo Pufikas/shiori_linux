@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use fancy_regex::Regex;
 
-use crate::winapi::WindowInfo;
+use crate::desktop::WindowInfo;
 
 pub const BUILTIN_BLACKLIST: &[&str] = &[
     "explorer.exe",

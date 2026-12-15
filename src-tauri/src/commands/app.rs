@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager};
 use super::{blocking, SharedState};
 use crate::engines::{normalize_exe, BUILTIN_BLACKLIST};
 use crate::state::{Cmd, Shared};
-use crate::{autostart, discord, hotkey, mascot, presence, screenshots, shell, ui_windows, updater, winapi};
+use crate::{autostart, discord, hotkey, mascot, presence, screenshots, shell, ui_windows, updater, desktop};
 
 pub fn allow_screenshot_folder(shared: &Shared) {
     let (root, others) = {
@@ -137,8 +137,8 @@ pub fn not_a_vn(shared: SharedState, exe: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn list_windows() -> Vec<winapi::WindowInfo> {
-    winapi::list_top_level_windows()
+pub fn list_windows() -> Vec<desktop::WindowInfo> {
+    desktop::list_top_level_windows()
         .into_iter()
         .filter(|w| !BUILTIN_BLACKLIST.contains(&w.exe().to_lowercase().as_str()))
         .collect()

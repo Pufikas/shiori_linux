@@ -521,7 +521,7 @@ fn open_session(shared: &Shared, target: Target, clip: &ClipSettings) -> Result<
     if !GraphicsCaptureApi::is_supported().unwrap_or(false) {
         return Err("Clips need Windows 10 version 1903 or newer.".into());
     }
-    let view = crate::winapi::content_window(snap.hwnd);
+    let view = crate::desktop::content_window(snap.hwnd);
     let id = SESSIONS.fetch_add(1, Ordering::SeqCst) + 1;
     let hd = recorder::exe(shared).and_then(|exe| match open_hd(shared, &exe, view, id, &target, clip) {
         Ok(engine) => {

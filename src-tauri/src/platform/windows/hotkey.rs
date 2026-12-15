@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::state::Shared;
-use crate::winapi;
+use crate::desktop;
 
 const MOD_ALT: u32 = 0x1;
 const MOD_CONTROL: u32 = 0x2;
@@ -123,7 +123,7 @@ const REPLAY_HOTKEY_ID: i32 = 4;
 const GUIDE_HOTKEY_ID: i32 = 5;
 
 fn game_in_front(pid: u32) -> bool {
-    pid != 0 && winapi::window_pid(winapi::foreground_window()) == pid
+    pid != 0 && desktop::window_pid(desktop::foreground_window()) == pid
 }
 
 fn register(id: i32, (mods, vk): (u32, u32)) -> bool {

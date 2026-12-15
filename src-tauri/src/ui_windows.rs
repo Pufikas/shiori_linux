@@ -11,7 +11,7 @@ use tauri::{
 
 use crate::capture::ScreenRect;
 use crate::state::Shared;
-use crate::winapi;
+use crate::desktop;
 
 pub const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
@@ -85,8 +85,8 @@ fn popup(
     }
     crate::crash::note(format!("create {label}"));
 
-    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
-        .additional_browser_args(BROWSER_ARGS)
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()));
+    let window = crate::platform::with_browser_args(builder, BROWSER_ARGS)
         .title("Shiori RPC")
         .inner_size(width, height)
         .decorations(false)
@@ -101,8 +101,8 @@ fn popup(
         .build()
         .ok()?;
 
-    if let Ok(hwnd) = window.hwnd() {
-        winapi::make_no_activate(hwnd.0 as isize);
+    if let Some(hwnd) = crate::platform::window_handle(&window) {
+        desktop::make_no_activate(hwnd);
     }
     Some(window)
 }
@@ -180,7 +180,7 @@ pub fn toggle_walkthrough(shared: &Arc<Shared>) {
     std::thread::spawn(move || {
         let snap = shared.snapshot();
         let area = (snap.detected && snap.hwnd != 0)
-            .then(|| crate::capture::client_rect_on_screen(winapi::content_window(snap.hwnd)));
+            .then(|| crate::capture::client_rect_on_screen(desktop::content_window(snap.hwnd)));
         let size = guide_size(&shared);
         let Some(window) = popup(&shared.app, GUIDE, "walkthrough.html", size.0, size.1) else {
             return;
@@ -239,8 +239,8 @@ pub fn show_toast(app: &AppHandle, toast: Toast, area: Option<ScreenRect>) {
         let (x, y) = match area {
             Some(area) => (area.left + 16, area.top + 16),
             None => {
-                let (cx, cy) = winapi::cursor_pos().unwrap_or((0, 0));
-                let (left, top, _, _) = winapi::work_area_at(cx, cy);
+                let (cx, cy) = desktop::cursor_pos().unwrap_or((0, 0));
+                let (left, top, _, _) = desktop::work_area_at(cx, cy);
                 (left + 16, top + 16)
             }
         };
@@ -307,7 +307,7 @@ pub fn place_balloon(app: &AppHandle, width: u32, height: u32, anchor: Option<Ve
 
     let (bw, bh) = (width as i32, height as i32);
     let (cw, ch) = (size.width as i32, size.height as i32);
-    let (left, top, right, bottom) = winapi::work_area_at(pos.x + cw / 2, pos.y + ch / 2);
+    let (left, top, right, bottom) = desktop::work_area_at(pos.x + cw / 2, pos.y + ch / 2);
     let (pad, share) = crate::mascot::content_share(&speaker).unwrap_or((0.0, 1.0));
     let (px, cw) = (pos.x + (pad * f64::from(cw)) as i32, (share * f64::from(cw)) as i32);
 
@@ -368,8 +368,8 @@ pub fn keep_balloon_above(app: &AppHandle, mascot: &WebviewWindow) {
 }
 
 fn raise(window: &WebviewWindow, mascot: &WebviewWindow) {
-    if let (Ok(hwnd), Ok(under)) = (window.hwnd(), mascot.hwnd()) {
-        winapi::stack_above(hwnd.0 as isize, under.0 as isize);
+    if let (Some(hwnd), Some(under)) = (crate::platform::window_handle(window), crate::platform::window_handle(mascot)) {
+        desktop::stack_above(hwnd, under);
     }
 }
 
@@ -389,7 +389,7 @@ fn watch_bubble(app: &AppHandle) {
                     raise(&window, &mascot);
                 }
             }
-            let over = match (*BUBBLE.lock().unwrap(), winapi::cursor_pos()) {
+            let over = match (*BUBBLE.lock().unwrap(), desktop::cursor_pos()) {
                 (Some((x, y, w, h)), Some((cx, cy))) => cx >= x && cx < x + w && cy >= y && cy < y + h,
                 _ => false,
             };

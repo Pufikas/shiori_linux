@@ -1,6 +1,5 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +12,6 @@ use serde_json::json;
 use crate::recorder;
 use crate::state::Shared;
 
-const NO_WINDOW: u32 = 0x0800_0000;
 const MAX_ANIMATED_SECONDS: f64 = 60.0;
 const LOG_LINES: usize = 12;
 const TRIES: usize = 4;
@@ -499,12 +497,11 @@ struct Job<'a> {
 }
 
 fn run(shared: &Arc<Shared>, exe: &Path, input: &Path, output: &Path, job: &Job) -> Result<(), String> {
-    let mut child = Command::new(exe)
+    let mut child = crate::platform::no_console(&mut Command::new(exe))
         .args(arguments(input, output, job.edit, job.format, job.plan, job.caption))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .creation_flags(NO_WINDOW)
         .spawn()
         .map_err(|e| format!("couldn't start ffmpeg: {e}"))?;
 

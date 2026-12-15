@@ -2,9 +2,8 @@ use std::sync::LazyLock;
 
 use serde::Serialize;
 use serde_json::Value;
-use windows::Win32::Globalization::GetUserDefaultLocaleName;
 
-const FILES: [(&str, &str); 11] = [
+const FILES: [(&str, &str); 14] = [
     ("en", include_str!("../../ui/locales/en.json")),
     ("fr", include_str!("../../ui/locales/fr.json")),
     ("es", include_str!("../../ui/locales/es.json")),
@@ -16,6 +15,9 @@ const FILES: [(&str, &str); 11] = [
     ("zh-HK", include_str!("../../ui/locales/zh-HK.json")),
     ("zh-CN", include_str!("../../ui/locales/zh-CN.json")),
     ("ko", include_str!("../../ui/locales/ko.json")),
+    ("id", include_str!("../../ui/locales/id.json")),
+    ("de", include_str!("../../ui/locales/de.json")),
+    ("tr", include_str!("../../ui/locales/tr.json")),
 ];
 
 static LANGUAGES: LazyLock<Vec<(&'static str, Value)>> = LazyLock::new(|| {
@@ -34,9 +36,7 @@ pub fn data(code: &str) -> &'static Value {
 }
 
 fn system_language() -> &'static str {
-    let mut buffer = [0u16; 85];
-    let len = unsafe { GetUserDefaultLocaleName(&mut buffer) };
-    language_for(&String::from_utf16_lossy(&buffer[..len.max(1) as usize - 1]))
+    language_for(&crate::platform::system_locale())
 }
 
 fn language_for(locale: &str) -> &'static str {
@@ -115,12 +115,15 @@ mod tests {
     #[test]
     fn windows_locales_match_whole_language_codes() {
         assert_eq!(language_for("ko-KR"), "ko");
+        assert_eq!(language_for("id-ID"), "id");
+        assert_eq!(language_for("de-DE"), "de");
+        assert_eq!(language_for("tr-TR"), "tr");
         assert_eq!(language_for("ja-JP"), "ja");
         assert_eq!(language_for("pt-BR"), "pt");
         assert_eq!(language_for("zh-TW"), "zh-TW");
         assert_eq!(language_for("fr"), "fr");
         assert_eq!(language_for("kok-IN"), "en");
-        assert_eq!(language_for("de-DE"), "en");
+        assert_eq!(language_for("it-IT"), "en");
     }
 
     #[test]

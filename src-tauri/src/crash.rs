@@ -1,22 +1,8 @@
-use std::fs::{File, OpenOptions};
-use std::io::Write;
-use std::os::windows::io::AsRawHandle;
-use std::path::PathBuf;
 use std::collections::VecDeque;
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
-
-use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HANDLE, HMODULE};
-use windows::Win32::System::Diagnostics::Debug::{
-    MiniDumpWithIndirectlyReferencedMemory, MiniDumpWithProcessThreadData, MiniDumpWithThreadInfo,
-    MiniDumpWithUnloadedModules, MiniDumpWriteDump, RtlCaptureStackBackTrace,
-    SetUnhandledExceptionFilter, EXCEPTION_POINTERS, MINIDUMP_EXCEPTION_INFORMATION,
-};
-use windows::Win32::System::LibraryLoader::{
-    GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-};
-use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId};
 
 struct Target {
     dir: PathBuf,
@@ -98,9 +84,7 @@ pub fn install(dir: PathBuf, version: String) {
         write_line(&format!("[{}] {info}{}", thread.name().unwrap_or("?"), trail_text()));
         append_event("panic (see crash.log)");
     }));
-    unsafe {
-        SetUnhandledExceptionFilter(Some(on_exception));
-    }
+    crate::platform::native_crash::install();
 }
 
 fn write_line(text: &str) {
@@ -121,71 +105,17 @@ fn write_line(text: &str) {
     }
 }
 
-fn module_of(address: usize) -> String {
-    let mut module = HMODULE::default();
-    let found = unsafe {
-        GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            PCWSTR(address as *const u16),
-            &mut module,
-        )
-    };
-    if found.is_err() {
-        return format!("0x{address:x}");
-    }
-    let mut name = [0u16; 260];
-    let len = unsafe { GetModuleFileNameW(Some(module), &mut name) } as usize;
-    let path = String::from_utf16_lossy(&name[..len]);
-    let file = path.rsplit('\\').next().unwrap_or(&path).to_string();
-    format!("{file}+0x{:x}", address - module.0 as usize)
-}
-
-unsafe extern "system" fn on_exception(info: *const EXCEPTION_POINTERS) -> i32 {
-    let Some(target) = TARGET.get() else {
-        return 0;
-    };
-    let record = unsafe { &*(*info).ExceptionRecord };
-    let code = record.ExceptionCode.0 as u32;
+pub(crate) fn report_native(code: u32, at: &str, stack: &[String]) -> Option<PathBuf> {
+    let target = TARGET.get()?;
     let thread = std::thread::current();
-
-    let mut frames = [std::ptr::null_mut(); 48];
-    let count = unsafe { RtlCaptureStackBackTrace(0, &mut frames, None) } as usize;
-    let stack: Vec<String> = frames[..count]
-        .iter()
-        .map(|frame| format!("    {}", module_of(*frame as usize)))
-        .collect();
-
     append_event(&format!("native crash 0x{code:08X} (see crash.log)"));
     write_line(&format!(
-        "[{}] native crash 0x{code:08X} at {}\n{}{}",
+        "[{}] native crash 0x{code:08X} at {at}\n{}{}",
         thread.name().unwrap_or("?"),
-        module_of(record.ExceptionAddress as usize),
         stack.join("\n"),
         trail_text(),
     ));
-
-    if let Ok(file) = File::create(target.dir.join("crash.dmp")) {
-        let exception = MINIDUMP_EXCEPTION_INFORMATION {
-            ThreadId: unsafe { GetCurrentThreadId() },
-            ExceptionPointers: info as *mut _,
-            ClientPointers: false.into(),
-        };
-        unsafe {
-            let _ = MiniDumpWriteDump(
-                GetCurrentProcess(),
-                GetCurrentProcessId(),
-                HANDLE(file.as_raw_handle()),
-                MiniDumpWithThreadInfo
-                    | MiniDumpWithIndirectlyReferencedMemory
-                    | MiniDumpWithUnloadedModules
-                    | MiniDumpWithProcessThreadData,
-                Some(&exception),
-                None,
-                None,
-            );
-        }
-    }
-    0
+    Some(target.dir.join("crash.dmp"))
 }
 
 #[cfg(test)]
@@ -193,7 +123,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn panics_and_modules_are_logged() {
+    fn panics_are_logged() {
         let dir = std::env::temp_dir().join("vnrpc_crash_test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -212,9 +142,6 @@ mod tests {
         assert!(log.contains("v9.9.9 [mascot-test]"), "{log}");
         assert!(log.contains("test crash"), "{log}");
         assert!(log.contains("last actions:") && log.contains("opened the mascot menu"), "{log}");
-
-        let here = module_of(panics_and_modules_are_logged as *const () as usize);
-        assert!(here.contains(".exe+0x"), "{here}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
