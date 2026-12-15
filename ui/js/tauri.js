@@ -14,6 +14,11 @@ export function pickFile({ title, filters, defaultPath } = {}) {
   return tauri.dialog.open({ title, filters, defaultPath, multiple: false, directory: false });
 }
 
+export async function pickFiles({ title, filters, defaultPath } = {}) {
+  const picked = await tauri.dialog.open({ title, filters, defaultPath, multiple: true, directory: false });
+  return Array.isArray(picked) ? picked : picked ? [picked] : [];
+}
+
 export function pickFolder({ title, defaultPath } = {}) {
   return tauri.dialog.open({ title, defaultPath, directory: true, multiple: false });
 }

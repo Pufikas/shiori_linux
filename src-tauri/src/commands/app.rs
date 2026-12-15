@@ -50,7 +50,9 @@ pub fn update_settings(
             changes.insert(name.into(), json!(normalized));
         }
     }
-    const NOT_ON_SCREEN: [&str; 12] = [
+    const NOT_ON_SCREEN: [&str; 14] = [
+        "mascot_folders",
+        "mascot_order",
         "mascot_hide_apps",
         "mascot_muted_moments",
         "mascot_hide_fullscreen",

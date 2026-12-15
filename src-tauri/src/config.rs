@@ -114,6 +114,8 @@ fn defaults() -> Map<String, Value> {
         "mascot_personalities": {},
         "mascot_custom_lines": {},
         "mascot_presets": {},
+        "mascot_folders": [],
+        "mascot_order": [],
         "mascot_view_only": {},
         "mascot_click_hotkey": "",
         "mascot_chatter_minutes": 0,

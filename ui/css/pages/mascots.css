@@ -808,3 +808,119 @@ dialog.mascot-studio[open] {
     display: none;
   }
 }
+
+.mascot-folder-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.mascot-folder-name {
+  font-size: 16px;
+  font-weight: 700;
+  min-width: 180px;
+  max-width: 320px;
+}
+
+.mascot-folder-bar .muted {
+  flex: 1;
+}
+
+.mascot-folder-empty {
+  grid-column: 1 / -1;
+  padding: 30px 0;
+  text-align: center;
+}
+
+.folder-pics {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+}
+
+.folder-pics.n2,
+.folder-pics.n3,
+.folder-pics.n4 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.folder-pics.n3,
+.folder-pics.n4 {
+  grid-template-rows: 1fr 1fr;
+}
+
+.folder-pics img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.folder-pics .mascot-folder-icon {
+  width: 64px;
+  height: 64px;
+  color: var(--muted);
+}
+
+.mascot-folder-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  color: var(--muted);
+}
+
+.mascot-folder.drop-here,
+.mascot-folder-back.drop-here {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  transform: scale(1.03);
+}
+
+.mascot-card[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.mascot-card.dragging {
+  opacity: 0.4;
+}
+
+.mascot-card.drop-before {
+  box-shadow: -6px 0 0 -2px var(--accent);
+}
+
+.mascot-card.drop-after {
+  box-shadow: 6px 0 0 -2px var(--accent);
+}
+
+.mascot-folder-chips {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mascot-folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mascot-folder-chip.drop-here {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+
+.mascot-card * {
+  pointer-events: none;
+}
+
+.mascot-card .mascot-settings,
+.mascot-card .mascot-settings * {
+  pointer-events: auto;
+}
