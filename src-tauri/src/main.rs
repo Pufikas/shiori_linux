@@ -16,28 +16,15 @@ mod title_parser;
 mod vndb;
 mod vndb_list;
 
-#[cfg_attr(not(windows), path = "linux/capture.rs")]
-mod capture;
-#[cfg_attr(not(windows), path = "linux/clip.rs")]
-mod clip;
 mod clip_edit;
-#[cfg_attr(not(windows), path = "linux/clipboard.rs")]
-mod clipboard;
-#[cfg_attr(not(windows), path = "linux/hotkey.rs")]
-mod hotkey;
-#[cfg_attr(not(windows), path = "linux/shell.rs")]
-mod shell;
-#[cfg_attr(not(windows), path = "linux/sound.rs")]
-mod sound;
-#[cfg_attr(not(windows), path = "linux/winapi.rs")]
-mod winapi;
+mod platform;
 
-mod autostart;
+use platform::{autostart, capture, clip, clipboard, desktop, hotkey, recorder, shell, sound};
+
 mod backup;
 mod cloud;
 mod images;
 mod launcher;
-#[cfg_attr(not(windows), path = "linux/crash.rs")]
 mod crash;
 mod cutout;
 mod download;
@@ -46,8 +33,6 @@ mod mascot;
 mod mascot_pack;
 mod personalities;
 mod reco;
-#[cfg_attr(not(windows), path = "linux/recorder.rs")]
-mod recorder;
 mod screenshots;
 mod updater;
 mod walkthrough;
@@ -194,9 +179,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     if !cfg!(debug_assertions) {
         if data_dir_override().is_none() {
             autostart::refresh();
-            updater::sync_installed_version();
+            platform::self_update::sync_installed_version();
         }
-        updater::clean_leftovers();
+        platform::self_update::clean_leftovers();
     }
     cutout::clean_unfinished(&shared);
     recorder::clean_unfinished(&shared);
@@ -234,14 +219,15 @@ fn import_old_data(data_dir: &std::path::Path) {
 }
 
 fn main() {
+    // keep this as a workaround
     #[cfg(target_os = "linux")]
     {
         if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         }
     }
-    updater::wait_for_previous();
-    if updater::heal_name() {
+    platform::self_update::wait_for_previous();
+    if platform::self_update::heal_name() {
         return;
     }
     shell::set_app_id();
@@ -290,6 +276,7 @@ fn main() {
             commands::labs::vn_characters,
             commands::app::not_a_vn,
             commands::app::list_windows,
+            commands::app::add_game_window,
             commands::app::open_url,
             commands::app::test_discord,
             commands::app::check_vndb_token,
@@ -299,6 +286,7 @@ fn main() {
             commands::library::get_library,
             commands::collections::save_collection,
             commands::collections::set_collection_folder,
+            commands::collections::set_collection_order,
             commands::collections::move_collection,
             commands::collections::delete_collection,
             commands::collections::set_game_collections,
@@ -311,8 +299,10 @@ fn main() {
             commands::library::set_game_dates,
             commands::library::set_playtime,
             commands::library::remove_game,
+            commands::library::add_vn,
             commands::library::confirm_match,
             commands::library::fill_release_dates,
+            commands::library::fill_original_titles,
             commands::library::delete_game,
             commands::library::match_checked,
             commands::library::vndb_pull_preview,
@@ -328,6 +318,7 @@ fn main() {
             commands::library::get_wishlist,
             commands::library::get_vndb_labels,
             commands::library::get_vndb_list,
+            commands::library::share_vndb_list,
             commands::covers::search_vndb,
             commands::covers::get_vndb,
             commands::covers::release_covers,
@@ -394,6 +385,7 @@ fn main() {
             commands::walkthrough::walkthrough_route,
             commands::walkthrough::walkthrough_clear,
             commands::walkthrough::walkthrough_current,
+            commands::walkthrough::walkthrough_resize,
             commands::cloud::cloud_status,
             commands::cloud::cloud_login,
             commands::cloud::cloud_save,

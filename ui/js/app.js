@@ -18,6 +18,7 @@ import { loadLanguage, t, translateTree } from "./i18n.js";
 import "./pages/home.js";
 import "./pages/cover.js";
 import "./pages/library.js";
+import "./pages/lists.js";
 import "./pages/game.js";
 import "./pages/wishlist.js";
 import "./pages/vndb-lists.js";
@@ -95,13 +96,13 @@ function renderTopbar(snap) {
   }
   $("#now-chip").classList.toggle("idle", !!snap.idle);
   $("#now-chip-label").textContent = snap.idle ? t("Idle") : t("Now reading");
-  $("#now-chip-name").textContent = snap.game_name;
+  $("#now-chip-name").textContent = snap.shown_name;
   $("#now-chip-time").textContent = formatPlaytime(snap.playtime_seconds || 0);
   const cover = snap.cover || {};
-  const id = `${cover.local_path}|${snap.game_name}|${!!cover.nsfw}`;
+  const id = `${cover.local_path}|${snap.shown_name}|${!!cover.nsfw}`;
   if (id !== chipCover) {
     chipCover = id;
-    setCover($("#now-chip-cover"), { path: cover.local_path, nsfw: cover.nsfw, label: snap.game_name });
+    setCover($("#now-chip-cover"), { path: cover.local_path, nsfw: cover.nsfw, label: snap.shown_name });
   }
 }
 
@@ -134,6 +135,31 @@ function renderDiscordPill() {
   $("#top-discord").title = `Discord: ${t(status.discord_msg || "connecting…")}`;
 }
 
+let fillingTitles = false;
+let fillTitlesAgain = false;
+let titlesOffline = false;
+
+async function fillOriginalTitles() {
+  if (store.settings.app_title_language !== "original") {
+    return;
+  }
+  if (fillingTitles) {
+    fillTitlesAgain = true;
+    return;
+  }
+  fillingTitles = true;
+  await invoke("fill_original_titles", { offline: titlesOffline }).catch(() => {
+    titlesOffline = true;
+  });
+  fillingTitles = false;
+  if (fillTitlesAgain) {
+    fillTitlesAgain = false;
+    fillOriginalTitles();
+  }
+}
+
+subscribe("settings", fillOriginalTitles);
+subscribe("library", fillOriginalTitles);
 subscribe("snapshot", renderSidebar);
 subscribe("status", renderDiscordPill);
 

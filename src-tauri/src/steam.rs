@@ -1,11 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-#[cfg(windows)]
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
-#[cfg(windows)]
-use winreg::RegKey;
-
 struct SteamApp {
     id: String,
     name: String,
@@ -14,21 +9,7 @@ struct SteamApp {
 
 #[cfg(windows)]
 fn steam_path() -> Option<PathBuf> {
-    [
-        (HKEY_CURRENT_USER, r"Software\Valve\Steam"),
-        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam"),
-        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam"),
-    ]
-    .into_iter()
-    .find_map(|(hive, sub)| {
-        let value: String = RegKey::predef(hive)
-            .open_subkey(sub)
-            .ok()?
-            .get_value("SteamPath")
-            .ok()?;
-        let path = PathBuf::from(value);
-        path.is_dir().then_some(path)
-    })
+    crate::platform::steam_root()
 }
 
 #[cfg(not(windows))]

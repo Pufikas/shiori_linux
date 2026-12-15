@@ -8,7 +8,7 @@ use windows::Win32::Media::Multimedia::mciSendStringW;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::WindowsAndMessaging::{PeekMessageW, MSG, PM_REMOVE};
 
-const SHUTTER_MP3: &[u8] = include_bytes!("../assets/screenshot.mp3");
+const SHUTTER_MP3: &[u8] = include_bytes!("../../../assets/screenshot.mp3");
 const ALIAS: &str = "vnrpc_shutter";
 
 enum Request {

@@ -20,13 +20,14 @@ let label = WISHLIST;
 let loadedLabelsAt = 0;
 const lists = new Map();
 let hideOwned = false;
+let back = "library";
 
 const part = (id) => $(`[data-id="${id}"]`, root);
 
 function build(container) {
   root = container;
   root.append(html(TEMPLATE));
-  part("back").onclick = () => show("library");
+  part("back").onclick = () => show(back);
   part("filter").oninput = render;
   part("sort").onchange = render;
   part("random").onclick = () => {
@@ -170,7 +171,12 @@ function tile(vn, owned) {
   );
 }
 
-async function load() {
+async function load(params = {}) {
+  back = params.from === "lists" ? "lists" : "library";
+  part("back").textContent = back === "lists" ? t("← Lists") : t("← Library");
+  if (params.label != null) {
+    label = params.label;
+  }
   if (!store.settings.vndb_token?.trim()) {
     labels = [];
     part("labels").replaceChildren();
@@ -182,6 +188,7 @@ async function load() {
     return;
   }
   if (await loadLabels()) {
+    renderLabels();
     loadList();
   }
 }
@@ -193,7 +200,7 @@ register({
   show: load,
   onKey: (event) => {
     if (event.key === "Escape") {
-      show("library");
+      show(back);
     }
   },
 });

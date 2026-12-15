@@ -19,8 +19,9 @@ function build(container) {
   part("wrong-vn").onclick = explainWrongVn;
   part("open-game").onclick = () => show("game", { key: store.snapshot.key });
   part("set-section").onclick = editSection;
-  part("section").onclick = () => store.snapshot.section_type === "manual" && editSection();
+  part("section").onclick = editSection;
   part("refresh").onclick = fillWindows;
+  part("not-detected").onclick = pickGameWindow;
   part("window").onchange = (event) => {
     const changes = { manual_target: { exe: event.target.value, title_contains: "" } };
     call("update_settings", { changes });
@@ -40,6 +41,7 @@ function renderSnapshot(snap) {
 
   part("card").hidden = !detected;
   part("empty").hidden = detected;
+  part("not-detected").hidden = detected || store.settings.detection_mode === "manual";
   part("paused").hidden = !snap.paused;
   part("idle").hidden = !(detected && snap.idle && !snap.paused);
   renderProcess(snap);
@@ -48,7 +50,7 @@ function renderSnapshot(snap) {
     return;
   }
 
-  part("title").textContent = snap.game_name || snap.raw_title;
+  part("title").textContent = snap.shown_name || snap.raw_title;
   part("sub").textContent = [snap.engine_name, snap.exe].filter(Boolean).join("  ·  ");
   const newGame = !!snap.emulator && !snap.vn;
   part("emu-hint").hidden = !newGame;
@@ -60,8 +62,8 @@ function renderSnapshot(snap) {
   const manual = snap.section_type === "manual";
   part("section").hidden = !snap.section_label;
   part("section").textContent = snap.section_label;
-  part("section").classList.toggle("editable", manual);
-  part("section").title = manual ? t("Set by you — click to change") : t("Read from the window title");
+  part("section").classList.add("editable");
+  part("section").title = manual ? t("Set by you — click to change") : t("Read from the window title — click to change");
   part("set-section").hidden = !!snap.section_label;
   const length = snap.vn?.length_minutes;
   const percent = readingProgress(snap.playtime_seconds, length);
@@ -72,7 +74,7 @@ function renderSnapshot(snap) {
     percent === null ? "" : t("Average length on VNDB: {length}", { length: lengthText(length) });
 
   const cover = snap.cover || {};
-  setCover(part("cover"), { path: cover.local_path, nsfw: cover.nsfw, label: snap.game_name });
+  setCover(part("cover"), { path: cover.local_path, nsfw: cover.nsfw, label: snap.shown_name });
 
   const hidden = cover.nsfw && !store.settings.allow_nsfw_covers;
   const backdrop = cover.local_path && !hidden ? `url("${fileUrl(cover.local_path)}")` : "none";
@@ -87,49 +89,92 @@ function renderSnapshot(snap) {
 
 async function editSection() {
   const snap = store.snapshot;
-  const current = snap.section_type === "manual" ? snap.section_label : "";
+  const game = await call("get_game", { key: snap.key });
+  const entry = game?.entry || {};
+  let mode = ["custom", "hidden"].includes(entry.section_mode) ? entry.section_mode : "auto";
   const input = el("input", {
     type: "text",
     class: "wide",
-    value: current,
+    value: entry.section || "",
     placeholder: "Yoshino Route, Chapter 3…",
     maxlength: 100,
   });
+  const ignore = el("input", {
+    type: "text",
+    class: "wide",
+    value: (entry.title_ignore || []).join(", "),
+    placeholder: "10th Anniversary Edition, TOP!",
+    maxlength: 400,
+  });
+  const hint = el("p", { class: "muted small" });
+  const textRow = el("label", { class: "field" }, el("span", {}, "Your text"), input);
+  const ignoreRow = el(
+    "label",
+    { class: "field" },
+    el("span", {}, "Ignore these words"),
+    ignore,
+    el("span", { class: "muted small" }, "Separate them with commas. They're removed from the window title."),
+  );
+  const HINTS = {
+    auto: "Read from the window title. Your text shows only when the title says nothing.",
+    custom: "Your text is always shown on Discord, whatever the window title says.",
+    hidden: "Nothing is shown under the title on Discord.",
+  };
+  const seg = el(
+    "div",
+    { class: "seg" },
+    el("button", { "data-v": "auto" }, "From the window"),
+    el("button", { "data-v": "custom" }, "My text"),
+    el("button", { "data-v": "hidden" }, "Hide"),
+  );
+  const paint = (value) => {
+    mode = value;
+    segmented(seg, mode, paint);
+    hint.textContent = t(HINTS[mode]);
+    textRow.hidden = mode === "hidden";
+    ignoreRow.hidden = mode !== "auto";
+  };
+  paint(mode);
 
   const answer = await openDialog({
     title: "Route / chapter",
     body: el(
       "div",
       { style: { display: "grid", gap: "12px" } },
-      el(
-        "p",
-        { class: "muted" },
-        "The window title doesn't say where you are. Type it here and it's shown on Discord. " +
-          "Anything read from the title later takes over.",
-      ),
-      input,
+      seg,
+      hint,
+      el("p", { class: "muted small", style: { wordBreak: "break-word" } }, t("Window title: {title}", { title: snap.raw_title || "—" })),
+      textRow,
+      ignoreRow,
     ),
     actions: [
-      current && { label: "Clear", kind: "secondary", value: "clear" },
       { label: "Cancel", kind: "secondary", value: null },
       { label: "Save", value: "save" },
-    ].filter(Boolean),
+    ],
     onOpen: (finish) => {
-      input.focus();
-      input.select();
-      input.onkeydown = (event) => {
-        if (event.key === "Enter") {
-          finish("save");
-        }
-      };
+      for (const field of [input, ignore]) {
+        field.onkeydown = (event) => {
+          if (event.key === "Enter") {
+            finish("save");
+          }
+        };
+      }
     },
   });
 
   if (!answer) {
     return;
   }
-  const section = answer === "clear" ? "" : input.value.trim();
-  await call("update_game", { key: snap.key, fields: { section } });
+  const words = ignore.value
+    .split(",")
+    .map((word) => word.trim())
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((word) => word.slice(0, 80));
+  await call("update_game", {
+    key: snap.key,
+    fields: { section: input.value.trim(), section_mode: mode === "auto" ? "" : mode, title_ignore: words },
+  });
 }
 
 async function explainWrongVn() {
@@ -253,6 +298,7 @@ function renderDetection() {
   part("window").hidden = mode !== "manual";
   part("refresh").hidden = mode !== "manual";
   part("split").hidden = mode !== "manual";
+  part("not-detected").hidden = mode !== "auto" || !!store.snapshot.detected;
   const split = toggle("Separate games by window title", store.settings.split_by_title, (on) =>
     call("update_settings", { changes: { split_by_title: on } }),
   );
@@ -264,6 +310,51 @@ function renderDetection() {
 
   if (mode === "manual") {
     fillWindows();
+  }
+}
+
+async function pickGameWindow() {
+  const windows = await call("list_windows");
+  const seen = new Set();
+  let finish = () => {};
+  const rows = [];
+  for (const win of windows) {
+    const exe = win.exe_path.split("\\").pop();
+    if (!exe || !win.title.trim() || seen.has(win.exe_path.toLowerCase())) {
+      continue;
+    }
+    seen.add(win.exe_path.toLowerCase());
+    rows.push(
+      el(
+        "button",
+        { class: "window-pick", onclick: () => finish(win) },
+        el("b", {}, win.title),
+        el("span", { class: "muted" }, exe),
+      ),
+    );
+  }
+  const body = el(
+    "div",
+    { class: "window-picks" },
+    el("p", { class: "muted" }, "Pick your game. Shiori remembers it and finds it by itself from now on, in Auto."),
+    ...(rows.length ? rows : [el("p", { class: "muted" }, "No open window found. Start the game first.")]),
+  );
+  const picked = await openDialog({
+    title: "Game not detected?",
+    body,
+    actions: [{ label: "Cancel", value: null, kind: "secondary" }],
+    onOpen: (close) => {
+      finish = close;
+    },
+  });
+  if (!picked) {
+    return;
+  }
+  try {
+    await call("add_game_window", { exePath: picked.exe_path });
+    toast(t("Added. It shows up in a few seconds."));
+  } catch (error) {
+    toast(String(error));
   }
 }
 

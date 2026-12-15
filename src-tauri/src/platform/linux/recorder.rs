@@ -32,8 +32,6 @@ impl Feed {
     pub fn hear(&self, _fresh: &[u8]) {}
 }
 
-
-
 fn base(fps: u32, audio: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = ["-w", "portal", "-f"].iter().map(|s| s.to_string()).collect();
     args.push(fps.to_string());
@@ -45,7 +43,7 @@ fn base(fps: u32, audio: Option<&str>) -> Vec<String> {
     args
 }
 
-/// get game .exe, fallback record every sound
+// get game .exe, fallback record every sound
 pub fn audio_source(exe: &str) -> String {
     if exe.is_empty() { "default_output".into() } else { 
         format!("app:{exe}") 

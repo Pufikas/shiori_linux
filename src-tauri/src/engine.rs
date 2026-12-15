@@ -17,10 +17,10 @@ use crate::engines::{
 };
 use crate::state::{Cmd, Cover, Shared, Snapshot};
 use crate::steam;
-use crate::title_parser::{parse, user_rules};
+use crate::title_parser::{drop_words, parse, user_rules, TitleInfo};
 use crate::vndb::{best_match, VnResult};
 use crate::vndb_list;
-use crate::winapi::{self, WindowInfo};
+use crate::desktop::{self, WindowInfo};
 
 const KNOWN_GAME_SCORE: u32 = 1000;
 
@@ -101,8 +101,8 @@ impl Watcher {
 
         let mut held = None;
         if let Some((hwnd, engine)) = self.locked.clone() {
-            if winapi::is_window_visible(hwnd) {
-                let title = winapi::window_title(hwnd);
+            if desktop::is_window_visible(hwnd) {
+                let title = desktop::window_title(hwnd);
                 if !title.trim().is_empty() {
                     if !recheck {
                         return self.emit(hwnd, title, engine, None);
@@ -113,9 +113,9 @@ impl Watcher {
             self.locked = None;
         }
 
-        let windows: Vec<WindowInfo> = winapi::list_top_level_windows()
+        let windows: Vec<WindowInfo> = desktop::list_top_level_windows()
             .into_iter()
-            .filter(|w| !settings.blacklist.contains(&normalize_exe(w.exe())))
+            .filter(|w| !crate::engines::is_self(w) && !settings.blacklist.contains(&normalize_exe(w.exe())))
             .filter(|w| settings.manual || !is_windows_app(&w.exe_path))
             .collect();
 
@@ -128,7 +128,7 @@ impl Watcher {
         if let Some((hwnd, engine, title)) = held {
             let same_game = picked
                 .as_ref()
-                .is_some_and(|(win, _)| win.pid == winapi::window_pid(hwnd));
+                .is_some_and(|(win, _)| win.pid == desktop::window_pid(hwnd));
             if !same_game {
                 self.locked = Some((hwnd, engine.clone()));
                 return self.emit(hwnd, title, engine, None);
@@ -169,7 +169,7 @@ impl Watcher {
         self.last_key = Some(key);
 
         let win = win.or_else(|| {
-            winapi::list_top_level_windows()
+            desktop::list_top_level_windows()
                 .into_iter()
                 .find(|w| w.hwnd == hwnd)
         })?;
@@ -471,8 +471,9 @@ impl Engine {
         };
 
         let vn = self.resolve_vn(&key, &cleaned, &entry, &steam_name);
+        let release_titles = self.shared.config.lock().unwrap().release_titles();
         let game_name = [
-            crate::config::selected_release_title(&entry).unwrap_or("").to_string(),
+            crate::config::shown_release_title(&entry, release_titles).unwrap_or("").to_string(),
             text(&entry, "title"),
             vn.as_ref().map(|v| v.title.clone()).unwrap_or_default(),
             steam_name.clone(),
@@ -484,11 +485,23 @@ impl Engine {
             None => guess_game_name(&cleaned),
         });
 
+        let import_id = Some(text(&entry, "vndb_id"))
+            .filter(|id| !id.is_empty())
+            .or_else(|| vn.as_ref().map(|v| v.id.clone()))
+            .unwrap_or_default();
+        {
+            let mut cfg = self.shared.config.lock().unwrap();
+            if vndb_list::absorb_import(&mut cfg, &key, &import_id) {
+                entry = cfg.game(&key);
+                self.shared.emit("library-changed", json!({ "key": key }));
+            }
+        }
+
         let cover = self.resolve_cover(&entry, vn.as_ref(), nsfw_ok, &asset);
         let unmatched = matches!(self.auto_match.get(&key), Some(None));
         let learned = learned_fields(&entry, &game_name, vn.as_ref(), unmatched, &cover);
 
-        let (rules, playtime) = {
+        let (rules, playtime, titles) = {
             let mut cfg = self.shared.config.lock().unwrap();
             if !learned.is_empty() {
                 cfg.set_game(&key, learned.clone());
@@ -506,17 +519,13 @@ impl Engine {
                     .cloned()
                     .unwrap_or_default(),
             );
-            (user_rules(&extra), cfg.playtime(&key))
+            (user_rules(&extra), cfg.playtime(&key), cfg.titles())
         };
+        let shown_name = crate::config::shown_original_title(&entry, titles)
+            .map(str::to_string)
+            .unwrap_or_else(|| game_name.clone());
 
         let vn_id = text(&entry, "vndb_id");
-        {
-            let mut cfg = self.shared.config.lock().unwrap();
-            if vndb_list::absorb_import(&mut cfg, &key, &vn_id) {
-                entry = cfg.game(&key);
-                self.shared.emit("library-changed", json!({ "key": key }));
-            }
-        }
         let mark_playing = self.shared.config.lock().unwrap().bool("vndb_mark_playing");
         if mark_playing && !vn_id.is_empty() && text(&entry, "vndb_synced") != vn_id {
             let status = Some(text(&entry, "status"))
@@ -526,18 +535,27 @@ impl Engine {
         }
 
         let mut other_names = vn.as_ref().map(|v| v.other_titles.clone()).unwrap_or_default();
-        if crate::config::selected_release_title(&entry).is_some() {
+        if let Some(release) = crate::config::selected_release_title(&entry) {
+            other_names.push(release.to_string());
             other_names.push(text(&entry, "vndb_release_alttitle"));
             if let Some(vn) = &vn {
                 other_names.push(vn.title.clone());
             }
         }
         other_names.push(steam_name);
-        let mut info = parse(&cleaned, &game_name, &other_names, &rules);
-        let manual_section = text(&entry, "section");
-        if info.section_label.is_empty() && !manual_section.trim().is_empty() {
+        let ignored: Vec<String> = entry
+            .get("title_ignore")
+            .and_then(Value::as_array)
+            .map(|words| words.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default();
+        let mut info = parse(&drop_words(&cleaned, &ignored), &game_name, &other_names, &rules);
+        let manual_section = text(&entry, "section").trim().to_string();
+        let mode = text(&entry, "section_mode");
+        if mode == "hidden" || (mode == "custom" && manual_section.is_empty()) {
+            info = TitleInfo::default();
+        } else if !manual_section.is_empty() && (mode == "custom" || info.section_label.is_empty()) {
             info.section_type = "manual".into();
-            info.section_label = manual_section.trim().to_string();
+            info.section_label = manual_section;
         }
         let privacy = Some(text(&entry, "privacy").to_lowercase())
             .filter(|p| !p.is_empty())
@@ -546,7 +564,7 @@ impl Engine {
             && !entry.get("match_checked").and_then(Value::as_bool).unwrap_or(false)
             && playtime < 600;
         if needs_check && self.announced.insert(key.clone()) {
-            self.announce_new_vn(&game_name, cover.local_path.clone());
+            self.announce_new_vn(&shown_name, cover.local_path.clone());
         }
 
         self.store(Snapshot {
@@ -559,6 +577,7 @@ impl Engine {
             emulator: emulated.map(|game| game.emulator).unwrap_or_default(),
             raw_title: target.title,
             game_name,
+            shown_name,
             section_type: info.section_type,
             section_label: info.section_label,
             cover,
@@ -785,7 +804,7 @@ impl Engine {
             .cloned()
             .unwrap_or_else(|| "Visual Novel".into());
         let entry = cfg.game(&snap.key);
-        let original = Some(presence::preferred_title(snap, &entry, &cfg.str("title_language")))
+        let original = Some(presence::preferred_title(snap, &entry, &cfg.str("title_language"), cfg.release_titles()))
             .filter(|title| !title.is_empty());
         // The other title shows when hovering the cover.
         let (name, hover) = match original {
@@ -815,6 +834,7 @@ impl Engine {
                 &entry,
                 &cfg.str("title_language"),
                 language,
+                cfg.release_titles(),
             );
             presence::apply(
                 &mut activity,
@@ -883,9 +903,9 @@ impl Engine {
         let now = now_f();
 
         let focused = !(enabled && snap.detected) || {
-            let front = winapi::foreground_window();
+            let front = desktop::foreground_window();
             front != 0
-                && (front == snap.hwnd || (snap.pid != 0 && winapi::window_pid(front) == snap.pid))
+                && (front == snap.hwnd || (snap.pid != 0 && desktop::window_pid(front) == snap.pid))
         };
 
         if focused {
@@ -949,8 +969,18 @@ fn learned_fields(
         if text(entry, "vndb_id").is_empty() && text(entry, "matched_vndb_id") != vn.id {
             learned.insert("matched_vndb_id".into(), json!(vn.id));
         }
-    } else if unmatched && !text(entry, "matched_vndb_id").is_empty() {
-        learned.insert("matched_vndb_id".into(), json!(""));
+        let original = vn.alt_title.trim();
+        if text(entry, "original_title_vn") != vn.id || text(entry, "original_title") != original {
+            learned.insert("original_title".into(), json!(original));
+            learned.insert("original_title_vn".into(), json!(vn.id));
+        }
+    } else {
+        if unmatched && !text(entry, "matched_vndb_id").is_empty() {
+            learned.insert("matched_vndb_id".into(), json!(""));
+        }
+        if learned.contains_key("name") && !text(entry, "original_title").is_empty() {
+            learned.insert("original_title".into(), json!(""));
+        }
     }
     if !entry.contains_key("status") {
         learned.insert("status".into(), json!("playing"));
@@ -965,7 +995,29 @@ fn learned_fields(
 
 #[cfg(test)]
 mod tests {
-    use super::release_cover_discord_image;
+    use super::*;
+
+    #[test]
+    fn the_original_title_is_learned_with_the_vn_and_dropped_with_its_name() {
+        let cover = Cover::default();
+        let vn = VnResult {
+            id: "v1".into(),
+            title: "Senren * Banka".into(),
+            alt_title: "千恋＊万花".into(),
+            ..Default::default()
+        };
+        let mut entry = Map::new();
+        let learned = learned_fields(&entry, "Senren * Banka", Some(&vn), false, &cover);
+        assert_eq!(learned["original_title"], "千恋＊万花");
+        assert_eq!(learned["original_title_vn"], "v1");
+        entry.extend(learned);
+        assert!(learned_fields(&entry, "Senren * Banka", Some(&vn), false, &cover).is_empty());
+        assert!(learned_fields(&entry, "Senren * Banka", None, false, &cover).is_empty());
+
+        let learned = learned_fields(&entry, "Window title", None, false, &cover);
+        assert_eq!(learned["name"], "Window title");
+        assert_eq!(learned["original_title"], "");
+    }
 
     #[test]
     fn release_cover_respects_nsfw_and_requires_https() {

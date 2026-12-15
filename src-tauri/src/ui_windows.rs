@@ -5,13 +5,13 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
 use crate::capture::ScreenRect;
 use crate::state::Shared;
-use crate::winapi;
+use crate::desktop;
 
 pub const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
@@ -85,7 +85,8 @@ fn popup(
     }
     crate::crash::note(format!("create {label}"));
 
-    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()));
+    let window = crate::platform::with_browser_args(builder, BROWSER_ARGS)
         .title("Shiori RPC")
         .inner_size(width, height)
         .decorations(false)
@@ -96,19 +97,44 @@ fn popup(
         .always_on_top(true)
         .focused(false)
         .focusable(false)
-        .visible(false);
-    #[cfg(windows)]
-    let builder = builder.additional_browser_args(BROWSER_ARGS);
-    let window = builder.build().ok()?;
+        .visible(false)
+        .build()
+        .ok()?;
 
-    if let Some(hwnd) = winapi::handle_of(&window) {
-        winapi::make_no_activate(hwnd);
+    if let Some(hwnd) = crate::platform::window_handle(&window) {
+        desktop::make_no_activate(hwnd);
     }
     Some(window)
 }
 
 const GUIDE: &str = "walkthrough";
 const GUIDE_SIZE: (f64, f64) = (380.0, 440.0);
+const GUIDE_MIN: (f64, f64) = (300.0, 260.0);
+const GUIDE_MAX: (f64, f64) = (1000.0, 1400.0);
+
+fn clamp_guide(width: f64, height: f64) -> (f64, f64) {
+    let width = if width.is_finite() { width } else { GUIDE_SIZE.0 };
+    let height = if height.is_finite() { height } else { GUIDE_SIZE.1 };
+    (width.clamp(GUIDE_MIN.0, GUIDE_MAX.0).round(), height.clamp(GUIDE_MIN.1, GUIDE_MAX.1).round())
+}
+
+fn guide_size(shared: &Shared) -> (f64, f64) {
+    let cfg = shared.config.lock().unwrap();
+    let size = cfg.get("walkthrough_overlay_size").and_then(|at| Some((at.get(0)?.as_f64()?, at.get(1)?.as_f64()?)));
+    size.map_or(GUIDE_SIZE, |(w, h)| clamp_guide(w, h))
+}
+
+pub fn resize_walkthrough(shared: &Shared, width: f64, height: f64, save: bool) -> (f64, f64) {
+    let (width, height) = clamp_guide(width, height);
+    if let Some(window) = shared.app.get_webview_window(GUIDE) {
+        let _ = window.set_size(LogicalSize::new(width, height));
+    }
+    if save {
+        let changes = serde_json::Map::from_iter([("walkthrough_overlay_size".to_string(), json!([width, height]))]);
+        let _ = shared.config.lock().unwrap().update(changes);
+    }
+    (width, height)
+}
 
 fn guide_position(shared: &Shared) -> Option<(i32, i32)> {
     let cfg = shared.config.lock().unwrap();
@@ -154,13 +180,15 @@ pub fn toggle_walkthrough(shared: &Arc<Shared>) {
     std::thread::spawn(move || {
         let snap = shared.snapshot();
         let area = (snap.detected && snap.hwnd != 0)
-            .then(|| crate::capture::client_rect_on_screen(winapi::content_window(snap.hwnd)));
-        let Some(window) = popup(&shared.app, GUIDE, "walkthrough.html", GUIDE_SIZE.0, GUIDE_SIZE.1) else {
+            .then(|| crate::capture::client_rect_on_screen(desktop::content_window(snap.hwnd)));
+        let size = guide_size(&shared);
+        let Some(window) = popup(&shared.app, GUIDE, "walkthrough.html", size.0, size.1) else {
             return;
         };
+        let _ = window.set_size(LogicalSize::new(size.0, size.1));
         let scale = window.scale_factor().unwrap_or(1.0);
         let gap = (16.0 * scale) as i32;
-        let width = (GUIDE_SIZE.0 * scale) as i32;
+        let width = (size.0 * scale) as i32;
         let (x, y) = match (guide_position(&shared), area) {
             (Some(at), _) => at,
             (None, Some(area)) => (area.right - width - gap, area.top + gap),
@@ -211,8 +239,8 @@ pub fn show_toast(app: &AppHandle, toast: Toast, area: Option<ScreenRect>) {
         let (x, y) = match area {
             Some(area) => (area.left + 16, area.top + 16),
             None => {
-                let (cx, cy) = winapi::cursor_pos().unwrap_or((0, 0));
-                let (left, top, _, _) = winapi::work_area_at(cx, cy);
+                let (cx, cy) = desktop::cursor_pos().unwrap_or((0, 0));
+                let (left, top, _, _) = desktop::work_area_at(cx, cy);
                 (left + 16, top + 16)
             }
         };
@@ -279,7 +307,7 @@ pub fn place_balloon(app: &AppHandle, width: u32, height: u32, anchor: Option<Ve
 
     let (bw, bh) = (width as i32, height as i32);
     let (cw, ch) = (size.width as i32, size.height as i32);
-    let (left, top, right, bottom) = winapi::work_area_at(pos.x + cw / 2, pos.y + ch / 2);
+    let (left, top, right, bottom) = desktop::work_area_at(pos.x + cw / 2, pos.y + ch / 2);
     let (pad, share) = crate::mascot::content_share(&speaker).unwrap_or((0.0, 1.0));
     let (px, cw) = (pos.x + (pad * f64::from(cw)) as i32, (share * f64::from(cw)) as i32);
 
@@ -340,8 +368,8 @@ pub fn keep_balloon_above(app: &AppHandle, mascot: &WebviewWindow) {
 }
 
 fn raise(window: &WebviewWindow, mascot: &WebviewWindow) {
-    if let (Some(hwnd), Some(under)) = (winapi::handle_of(window), winapi::handle_of(mascot)) {
-        winapi::stack_above(hwnd, under);
+    if let (Some(hwnd), Some(under)) = (crate::platform::window_handle(window), crate::platform::window_handle(mascot)) {
+        desktop::stack_above(hwnd, under);
     }
 }
 
@@ -361,8 +389,11 @@ fn watch_bubble(app: &AppHandle) {
                     raise(&window, &mascot);
                 }
             }
-            let over = match (*BUBBLE.lock().unwrap(), winapi::cursor_pos()) {
-                (Some((x, y, w, h)), Some((cx, cy))) => cx >= x && cx < x + w && cy >= y && cy < y + h,
+            let through = app
+                .try_state::<Arc<Shared>>()
+                .is_some_and(|shared| shared.config.lock().unwrap().bool("mascot_balloon_click_through"));
+            let over = match (*BUBBLE.lock().unwrap(), desktop::cursor_pos()) {
+                (Some((x, y, w, h)), Some((cx, cy))) => !through && cx >= x && cx < x + w && cy >= y && cy < y + h,
                 _ => false,
             };
             if ignoring == over {

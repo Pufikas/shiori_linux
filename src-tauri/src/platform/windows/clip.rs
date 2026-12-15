@@ -150,6 +150,17 @@ fn window_size(hwnd: isize) -> Option<recorder::Size> {
     Some(recorder::Size { width, height })
 }
 
+fn native_size(hwnd: isize, shown: &recorder::Size) -> Option<recorder::Size> {
+    let mut client = RECT::default();
+    {
+        let _scope = crate::capture::DpiScope::like_window(hwnd);
+        unsafe { GetClientRect(HWND(hwnd as *mut std::ffi::c_void), &mut client) }.ok()?;
+    }
+    let width = u32::try_from(client.right).ok().filter(|w| *w > 16)?;
+    let height = u32::try_from(client.bottom).ok().filter(|h| *h > 16)?;
+    (width * 50 < shown.width * 49 && height * 50 < shown.height * 49).then_some(recorder::Size { width, height })
+}
+
 fn flip_into(picture: &Picture, width: u32, height: u32, out: &mut Vec<u8>) {
     let row = width as usize * 4;
     out.clear();
@@ -314,11 +325,12 @@ impl Pipe {
         let expected = (active.started.elapsed().as_secs_f64() * f64::from(SAMPLE_RATE)) as u64;
         let have = fresh.len() / BLOCK;
         let behind = expected.saturating_sub(active.audio_sent + have as u64);
+        let ahead = (active.audio_sent + have as u64).saturating_sub(expected + u64::from(SAMPLE_RATE) / 20).min(have as u64);
         let mut chunk = Vec::new();
-        if behind > u64::from(SAMPLE_RATE) / 10 {
+        if behind > u64::from(SAMPLE_RATE) / 50 {
             chunk.resize(behind as usize * BLOCK, 0);
         }
-        chunk.extend_from_slice(&fresh[..have * BLOCK]);
+        chunk.extend_from_slice(&fresh[ahead as usize * BLOCK..have * BLOCK]);
         if !chunk.is_empty() {
             active.encoder.send_audio_buffer(&chunk, 0).map_err(|e| e.to_string())?;
             active.audio_sent += (chunk.len() / BLOCK) as u64;
@@ -494,6 +506,7 @@ struct ClipSettings {
     level: u8,
     max: u64,
     replay: u64,
+    hd: bool,
 }
 
 fn settings_of(shared: &Shared) -> ClipSettings {
@@ -510,6 +523,7 @@ fn settings_of(shared: &Shared) -> ClipSettings {
             seconds => seconds.clamp(10, 3600),
         },
         replay: replay_length(&cfg),
+        hd: cfg.get("clip_hd").and_then(Value::as_bool).unwrap_or(true),
     }
 }
 
@@ -521,9 +535,9 @@ fn open_session(shared: &Shared, target: Target, clip: &ClipSettings) -> Result<
     if !GraphicsCaptureApi::is_supported().unwrap_or(false) {
         return Err("Clips need Windows 10 version 1903 or newer.".into());
     }
-    let view = crate::winapi::content_window(snap.hwnd);
+    let view = crate::desktop::content_window(snap.hwnd);
     let id = SESSIONS.fetch_add(1, Ordering::SeqCst) + 1;
-    let hd = recorder::exe(shared).and_then(|exe| match open_hd(shared, &exe, view, id, &target, clip) {
+    let hd = recorder::exe(shared).filter(|_| clip.hd).and_then(|exe| match open_hd(shared, &exe, view, id, &target, clip) {
         Ok(engine) => {
             HD_FAILED.store(false, Ordering::SeqCst);
             Some(engine)
@@ -558,6 +572,7 @@ fn open_session(shared: &Shared, target: Target, clip: &ClipSettings) -> Result<
 
 fn open_hd(shared: &Shared, exe: &Path, view: isize, id: u64, target: &Target, clip: &ClipSettings) -> Result<Engine, String> {
     let size = window_size(view).ok_or("the window has no size")?;
+    let output = native_size(view, &size);
     let (target, replay) = match target {
         Target::File(path) => (recorder::Target::File(path.clone()), None),
         Target::Replay => {
@@ -566,7 +581,7 @@ fn open_hd(shared: &Shared, exe: &Path, view: isize, id: u64, target: &Target, c
             (recorder::Target::Segments { folder: folder.clone(), keep: clip.replay }, Some(folder))
         }
     };
-    let options = recorder::Options { exe, view, size, fps: clip.fps, level: clip.level, audio: clip.audio, target };
+    let options = recorder::Options { exe, view, size, output, fps: clip.fps, level: clip.level, audio: clip.audio, target };
     match recorder::Capture::start(&options) {
         Ok(capture) => Ok(Engine::Hd { capture, replay }),
         Err(error) => {
@@ -832,7 +847,8 @@ fn replay_tick(shared: &Arc<Shared>) {
             || r.session.audio != clip.audio
             || (r.session.quality - clip.quality).abs() > f64::EPSILON
             || (r.session.legacy().is_none() && r.keep != clip.replay)
-            || (r.session.legacy().is_some() && !HD_FAILED.load(Ordering::SeqCst) && recorder::exe(shared).is_some())
+            || (r.session.legacy().is_none() && !clip.hd)
+            || (r.session.legacy().is_some() && clip.hd && !HD_FAILED.load(Ordering::SeqCst) && recorder::exe(shared).is_some())
     });
     if stale {
         if let Some(old) = replay.take() {

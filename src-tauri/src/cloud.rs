@@ -6,6 +6,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::backup;
+use crate::config::Titles;
 use crate::state::Shared;
 
 const SITE: &str = "https://shiori.maia.moe";
@@ -16,7 +17,7 @@ const MAX_BACKUP: usize = 25 * 1024 * 1024;
 const LOGIN_WAIT: Duration = Duration::from_secs(300);
 const USER_AGENT: &str = concat!("ShioriRPC/", env!("CARGO_PKG_VERSION"));
 
-fn site() -> String {
+pub fn site() -> String {
     let site = std::env::var("SHIORI_SYNC_SITE").unwrap_or_else(|_| SITE.to_string());
     site.trim_end_matches('/').to_string()
 }
@@ -424,8 +425,8 @@ fn average_seconds(shared: &Shared, entry: &Map<String, Value>) -> i64 {
         .map_or(0, |minutes| minutes * 60)
 }
 
-fn vn_card(shared: &Shared, key: &str, entry: &Map<String, Value>, fetch: Option<bool>) -> Map<String, Value> {
-    let title: String = crate::screenshots::display_name(key, entry).chars().take(80).collect();
+fn vn_card(shared: &Shared, key: &str, entry: &Map<String, Value>, fetch: Option<bool>, titles: Titles) -> Map<String, Value> {
+    let title: String = crate::screenshots::display_name(key, entry, titles).chars().take(80).collect();
     let mut card = Map::from_iter([("k".to_string(), json!(short_key(key))), ("t".to_string(), json!(title))]);
     if let Some(id) = vndb_id(entry) {
         card.insert("id".into(), json!(id));
@@ -447,6 +448,9 @@ fn payload(shared: &Shared, fetch: Option<bool>) -> Value {
     let cfg = shared.config.lock().unwrap();
     let games = crate::commands::library::visible_games(&cfg);
     let hide_vns = cfg.bool(HIDE_VNS);
+    let titles = cfg.titles();
+    let collections = crate::screenshots::collection_list(&cfg);
+    let vndb_lists = cfg.get(crate::vndb_list::SHARED_LISTS).cloned().unwrap_or(Value::Null);
     drop(cfg);
     let mut vns = Vec::new();
     let mut hidden_keys = Vec::new();
@@ -461,7 +465,7 @@ fn payload(shared: &Shared, fetch: Option<bool>) -> Value {
         if (seconds < 60 && status.is_empty()) || vndb_id(entry).is_none() {
             continue;
         }
-        let mut card = vn_card(shared, key, entry, fetch);
+        let mut card = vn_card(shared, key, entry, fetch, titles);
         let average = match status.as_str() {
             "finished" if seconds < 60 => average_seconds(shared, entry),
             _ => 0,
@@ -483,14 +487,102 @@ fn payload(shared: &Shared, fetch: Option<bool>) -> Value {
     let now = keys
         .get(&snap.key)
         .filter(|_| snap.detected && !snap.paused)
-        .map(|entry| Value::Object(vn_card(shared, &snap.key, entry, fetch.map(|_| false))))
+        .map(|entry| Value::Object(vn_card(shared, &snap.key, entry, fetch.map(|_| false), titles)))
         .unwrap_or(Value::Null);
     let days = reading_days(keys.values().copied());
     if hide_vns {
         let every: Vec<String> = games.iter().map(|(key, _)| short_key(key)).collect();
-        return json!({ "public": true, "now": Value::Null, "vns": [], "hidden": every, "days": days });
+        return json!({ "public": true, "now": Value::Null, "vns": [], "hidden": every, "days": days, "lists": [] });
     }
-    json!({ "public": true, "now": now, "vns": vns, "hidden": hidden_keys, "days": days })
+    let mut lists = public_lists(&collections, &keys, titles);
+    lists.extend(shared_vndb_lists(&vndb_lists));
+    json!({ "public": true, "now": now, "vns": vns, "hidden": hidden_keys, "days": days, "lists": lists })
+}
+
+fn public_lists(
+    collections: &[Map<String, Value>],
+    shown: &std::collections::HashMap<String, &Map<String, Value>>,
+    titles: Titles,
+) -> Vec<Value> {
+    let name = |key: &String, entry: &Map<String, Value>| crate::screenshots::display_name(key, entry, titles).to_lowercase();
+    collections
+        .iter()
+        .filter(|list| list.get("public").and_then(Value::as_bool).unwrap_or(false))
+        .filter_map(|list| {
+            let id = entry_text(list, "id");
+            if id.is_empty() {
+                return None;
+            }
+            let order: Vec<String> = list
+                .get("order")
+                .and_then(Value::as_array)
+                .map(|keys| keys.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default();
+            let mut members: Vec<(&String, &Map<String, Value>)> = shown
+                .iter()
+                .filter(|(_, entry)| crate::screenshots::collections_of(entry).contains(&id))
+                .map(|(key, entry)| (key, *entry))
+                .collect();
+            let rank = |key: &String| order.iter().position(|other| other == key).unwrap_or(usize::MAX);
+            members.sort_by(|a, b| {
+                rank(a.0).cmp(&rank(b.0)).then_with(|| {
+                    name(a.0, a.1).cmp(&name(b.0, b.1))
+                })
+            });
+            let mut vns: Vec<String> = Vec::new();
+            for (_, entry) in &members {
+                if let Some(vn) = vndb_id(entry) {
+                    if !vns.contains(&vn) {
+                        vns.push(vn);
+                    }
+                }
+            }
+            let cover = shown
+                .get(&entry_text(list, "cover"))
+                .and_then(|entry| vndb_id(entry))
+                .filter(|vn| vns.contains(vn));
+            Some(json!({
+                "id": id,
+                "n": entry_text(list, "name"),
+                "d": entry_text(list, "description"),
+                "v": vns,
+                "c": cover,
+            }))
+        })
+        .collect()
+}
+
+fn shared_vndb_lists(lists: &Value) -> Vec<Value> {
+    lists
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|list| {
+            let label = list["label"].as_i64()?;
+            let name = list["name"].as_str().unwrap_or("").trim();
+            if name.is_empty() {
+                return None;
+            }
+            let mut ids = Vec::new();
+            let mut meta = Vec::new();
+            for vn in list["vns"].as_array().into_iter().flatten() {
+                let id = vn["id"].as_str().unwrap_or("");
+                if id.is_empty() || ids.iter().any(|known| known == id) {
+                    continue;
+                }
+                ids.push(id.to_string());
+                let mut item = Map::from_iter([("id".to_string(), json!(id)), ("t".to_string(), vn["t"].clone())]);
+                if let Some(path) = vn["cv"].as_str().and_then(vndb_cover) {
+                    item.insert("cv".into(), json!(path));
+                    if vn["x"].as_bool().unwrap_or(true) {
+                        item.insert("x".into(), json!(1));
+                    }
+                }
+                meta.push(Value::Object(item));
+            }
+            Some(json!({ "id": format!("l{label}"), "n": name, "d": "", "v": ids, "c": Value::Null, "m": meta, "src": "vndb" }))
+        })
+        .collect()
 }
 
 const HISTORY_DAYS: i64 = 400;

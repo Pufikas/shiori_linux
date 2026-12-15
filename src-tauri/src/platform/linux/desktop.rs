@@ -249,6 +249,7 @@ pub fn handle_of<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) -> Option
 // overlay/stacking helpers, no-ops for now (not possible on wayland).
 pub fn make_no_activate(_h: isize) {}
 pub fn ensure_topmost(_h: isize) -> bool { false }
+pub fn lift(h: isize, topmost: bool) {}
 pub fn stack_above(_h: isize, _under: isize) {}
 pub fn under_desktop(_h: isize) -> bool { false }
 pub fn hide_from_taskbar(_h: isize) {}

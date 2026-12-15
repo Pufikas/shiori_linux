@@ -256,6 +256,11 @@ input[type="color"] {
   color: var(--muted);
 }
 
+.status.gone {
+  color: var(--subtle);
+  font-weight: 600;
+}
+
 .seg {
   display: inline-flex;
   background: var(--surface-alt);
@@ -1042,6 +1047,21 @@ button.chip:hover,
   margin-bottom: 4px;
 }
 
+.guide-step.choice:has(.guide-step-art) {
+  flex-wrap: wrap;
+}
+
+.guide-step-art {
+  display: block;
+  flex-basis: 100%;
+  max-width: 100%;
+  max-height: 200px;
+  margin: 4px 0 2px;
+  border-radius: 6px;
+  object-fit: contain;
+  object-position: left;
+}
+
 
 .guide-art {
   flex: none;
@@ -1064,6 +1084,15 @@ button.chip:hover,
 
 .guide-art.ready img {
   opacity: 1;
+}
+
+.pull-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--text);
 }
 
 .pull-intro {

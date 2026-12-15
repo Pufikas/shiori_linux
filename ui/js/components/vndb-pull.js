@@ -100,6 +100,9 @@ function render(items, onChange) {
   return el("div", { class: "pull" }, el("div", { class: "pull-chips" }, chips), list);
 }
 
+const PRIVATE_WARNING =
+  "This token can't see the private VNs on your list. Make a new one with “Access to my list (including private items)” ticked.";
+
 export async function pullFromVndb(button) {
   const label = button.textContent;
   button.disabled = true;
@@ -114,8 +117,13 @@ export async function pullFromVndb(button) {
     button.textContent = label;
   }
   const items = preview?.items ?? [];
+  const warning = preview?.private_hidden ? t(PRIVATE_WARNING) : "";
   if (!items.length) {
-    toast(t("Your VNDB list and Shiori already match."));
+    if (warning) {
+      openDialog({ title: t("Load from VNDB"), body: el("p", { class: "pull-warning" }, warning) });
+    } else {
+      toast(t("Your VNDB list and Shiori already match."));
+    }
     return;
   }
 
@@ -131,6 +139,7 @@ export async function pullFromVndb(button) {
   const body = el(
     "div",
     {},
+    warning ? el("p", { class: "pull-warning" }, warning) : null,
     el("p", { class: "muted pull-intro" }, t("Nothing changes until you apply. Shiori keeps its own value unless you tick VNDB's.")),
     render(items, refresh),
   );

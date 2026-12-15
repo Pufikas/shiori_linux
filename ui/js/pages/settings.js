@@ -386,6 +386,14 @@ function coversSection() {
   );
   medium.value = defaultReleaseMedium(store.settings.vndb_release_medium);
   medium.onchange = () => save({ vndb_release_medium: medium.value });
+  const appTitle = el(
+    "select",
+    { "aria-label": "Title in the app" },
+    el("option", { value: "romanized" }, "Romanized"),
+    el("option", { value: "original" }, "Original"),
+  );
+  appTitle.value = store.settings.app_title_language === "original" ? "original" : "romanized";
+  appTitle.onchange = () => save({ app_title_language: appTitle.value });
   return [
     section("Covers & matching"),
     setting(
@@ -400,8 +408,18 @@ function coversSection() {
     ),
     el("div", { class: "field" }, el("span", {}, "Default release medium"), medium),
     hint("The initial medium filter when choosing a VNDB release."),
+    setting(
+      "release_titles",
+      "Show release names",
+      "Off: a VN keeps its own title after you pick a release. On: it shows the release's name, here and on Discord.",
+    ),
+    el("div", { class: "field" }, el("span", {}, "Title in the app"), appTitle),
+    hint("The original title comes from VNDB. VNs without one keep the romanized title. Discord has its own setting."),
   ];
 }
+
+const PRIVATE_WARNING =
+  "This token can't see the private VNs on your list. Make a new one with “Access to my list (including private items)” ticked.";
 
 function vndbSection() {
   const token = textField("vndb_token", { type: "password" });
@@ -409,8 +427,9 @@ function vndbSection() {
     if (!value) {
       throw "Paste a token first.";
     }
-    const name = await invoke("check_vndb_token", { token: value });
-    return t("Connected as {name}.", { name });
+    const { name, private: seesPrivate } = await invoke("check_vndb_token", { token: value });
+    const connected = t("Connected as {name}.", { name });
+    return seesPrivate ? connected : `${connected} ${t(PRIVATE_WARNING)}`;
   };
 
   return [
@@ -460,7 +479,7 @@ function screenshotsSection() {
   });
   const volumeLabel = el("span", { class: "muted", style: { width: "44px", textAlign: "right" } });
   const showVolume = () =>
-    (volumeLabel.textContent = Number(volume.value) ? `${volume.value}%` : "Off");
+    (volumeLabel.textContent = Number(volume.value) ? `${volume.value}%` : t("Off"));
   volume.oninput = showVolume;
   volume.onchange = () => save({ screenshot_volume: Number(volume.value) });
   showVolume();
@@ -497,6 +516,12 @@ function screenshotsSection() {
             el("div", { class: "row" }, volume, volumeLabel, listen),
           ),
         ),
+      ),
+      toggle(
+        "Copy to the clipboard too",
+        store.settings.screenshot_clipboard === true,
+        (on) => save({ screenshot_clipboard: on }),
+        "Paste it right away in Discord or anywhere else. The file is saved either way.",
       ),
       el(
         "div",
@@ -685,6 +710,12 @@ function recorderSection() {
       };
       body.replaceChildren(
         el("div", { class: "recorder-row" }, hint("Installed. Clips are filmed by your graphics card."), remove),
+        toggle(
+          "Film clips with it",
+          store.settings.clip_hd !== false,
+          (on) => save({ clip_hd: on }),
+          "Turn it off if clips don't work, for example on a laptop without a graphics card. The basic recorder films them instead, and editing clips keeps working.",
+        ),
       );
       return;
     }
@@ -705,6 +736,25 @@ function recorderSection() {
 
   render();
   return box;
+}
+
+function walkthroughLook() {
+  const range = el("input", { type: "range", min: 0, max: 100, step: 5, value: store.settings.walkthrough_opacity ?? 90 });
+  const label = el("span", { class: "muted", style: { width: "44px", textAlign: "right" } });
+  const showValue = () => (label.textContent = `${range.value}%`);
+  range.oninput = showValue;
+  range.onchange = () => save({ walkthrough_opacity: Number(range.value) });
+  showValue();
+  return [
+    el("div", { class: "field" }, el("span", {}, "Background"), el("div", { class: "row" }, range, label)),
+    hint("0%: only the text stays, with a shadow so you can read it over the game."),
+    toggle(
+      "Show buttons only on hover",
+      !!store.settings.walkthrough_hover_controls,
+      (on) => save({ walkthrough_hover_controls: on }),
+      "The route arrows, Undo, Done and × appear when your mouse is over the walkthrough.",
+    ),
+  ];
 }
 
 function walkthroughSection() {
@@ -730,6 +780,7 @@ function walkthroughSection() {
       (on) => save({ walkthrough_spoilers: on }),
       "Off: route names and endings stay blurred until you click them.",
     ),
+    ...walkthroughLook(),
   );
   options.hidden = store.settings.walkthrough_enabled === false;
   return [

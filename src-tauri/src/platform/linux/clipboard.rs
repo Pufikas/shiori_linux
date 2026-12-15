@@ -35,3 +35,7 @@ pub fn copy_png(png: &[u8]) -> Result<(), String> {
     }
     Err(last)
 }
+
+pub fn copy_rgb(_img: &image::RgbImage, png: &[u8]) -> Result<(), String> {
+    copy_png(png)
+}

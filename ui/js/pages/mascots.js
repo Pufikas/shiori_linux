@@ -1,11 +1,13 @@
 import { $, el, html, svg, template } from "../dom.js";
-import { fileUrl, pickFile, pickSaveFile } from "../tauri.js";
+import { fileUrl, invoke, pickFile, pickFiles, pickSaveFile } from "../tauri.js";
 import { register } from "../router.js";
 import { store, subscribe } from "../store.js";
 import { call, confirmButton, openDialog, toast, toggle } from "../ui.js";
 import { t } from "../i18n.js";
 import { platformHotkey } from "../components/hotkey-input.js";
 import { discordButton } from "../components/discord-button.js";
+import { githubButton } from "../components/github-button.js";
+import { MASCOT_MAKER } from "../links.js";
 import {
   applyBalloon,
   BALLOON_DEFAULT,
@@ -100,7 +102,9 @@ function build(container) {
   root = container;
   root.append(html(TEMPLATE));
   part("add").onclick = addMascot;
+  part("new-folder").onclick = newFolder;
   part("discord-slot").append(discordButton({ label: "Share on Discord" }));
+  part("maker-slot").append(githubButton({ label: "Make your mascot easily", url: MASCOT_MAKER }));
   subscribe("settings", () => root.classList.contains("active") && load());
 }
 
@@ -210,6 +214,12 @@ function options() {
     group(
       "Talking",
       toggle("Speech balloons", settings.mascot_talk, (on) => save({ mascot_talk: on })),
+      toggle(
+        "Clicks go through the balloon",
+        !!settings.mascot_balloon_click_through,
+        (on) => save({ mascot_balloon_click_through: on }),
+        "So you don't close it by accident when it pops up where you click.",
+      ),
       el("div", { class: "field" }, el("span", {}, "Talk on their own"), chatter),
       el("div", { class: "hint-text" }, "After this long without saying anything."),
       el(
@@ -276,7 +286,316 @@ async function load({ fresh = false } = {}) {
   if (aiReady !== null) {
     part("options").replaceChildren(...options(), ...(aiReady ? [cutoutRow()] : []));
   }
-  part("grid").replaceChildren(...items.map((item) => card(item, personalities)));
+  renderGrid(items, personalities);
+}
+
+const MASCOT_DRAG = "application/x-shiori-mascot";
+let openFolder = null;
+let dragging = null;
+let rootTokens = [];
+
+const folders = () => (Array.isArray(store.settings.mascot_folders) ? store.settings.mascot_folders : []);
+const rootOrder = () => (Array.isArray(store.settings.mascot_order) ? store.settings.mascot_order : []);
+
+function saveFolders(list) {
+  store.settings.mascot_folders = list;
+  return save({ mascot_folders: list });
+}
+
+function saveRootOrder(list) {
+  store.settings.mascot_order = list;
+  return save({ mascot_order: list });
+}
+
+const folderOf = (id) => folders().find((folder) => folder.items.includes(id)) || null;
+
+function moveTo(ids, folderId) {
+  const moving = new Set(ids);
+  const list = folders().map((folder) => ({
+    ...folder,
+    items: [
+      ...folder.items.filter((id) => !moving.has(id)),
+      ...(folder.id === folderId ? [...moving] : []),
+    ],
+  }));
+  return saveFolders(list);
+}
+
+function placed(list, token, target, after) {
+  const rest = list.filter((entry) => entry !== token);
+  const at = rest.indexOf(target);
+  if (at < 0) {
+    return list;
+  }
+  rest.splice(after ? at + 1 : at, 0, token);
+  return rest;
+}
+
+function sortByOrder(tokens, order) {
+  const rank = (token, index) => {
+    const at = order.indexOf(token);
+    return at < 0 ? order.length + index : at;
+  };
+  return tokens
+    .map((token, index) => [token, rank(token, index)])
+    .sort((a, b) => a[1] - b[1])
+    .map(([token]) => token);
+}
+
+function clearDrop(node) {
+  node.classList.remove("drop-here", "drop-before", "drop-after");
+}
+
+function sortable(node, token, scope) {
+  node.setAttribute("draggable", "true");
+  node.addEventListener("dragstart", (event) => {
+    dragging = token;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(MASCOT_DRAG, token);
+    node.classList.add("dragging");
+  });
+  node.addEventListener("dragend", () => {
+    dragging = null;
+    node.classList.remove("dragging");
+    root.querySelectorAll(".drop-here, .drop-before, .drop-after").forEach(clearDrop);
+  });
+  const zone = (event) => {
+    const box = node.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width;
+    if (token.startsWith("f:") && dragging?.startsWith("m:")) {
+      return "into";
+    }
+    return x < 0.5 ? "before" : "after";
+  };
+  node.addEventListener("dragover", (event) => {
+    if (!dragging || dragging === token) {
+      return;
+    }
+    event.preventDefault();
+    clearDrop(node);
+    node.classList.add({ into: "drop-here", before: "drop-before", after: "drop-after" }[zone(event)]);
+  });
+  node.addEventListener("dragleave", (event) => !node.contains(event.relatedTarget) && clearDrop(node));
+  node.addEventListener("drop", (event) => {
+    clearDrop(node);
+    const moved = dragging;
+    if (!moved || moved === token) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const where = zone(event);
+    if (where === "into") {
+      moveTo([moved.slice(2)], token.slice(2));
+    } else if (scope === "root") {
+      saveRootOrder(placed(rootTokens, moved, token, where === "after"));
+    } else {
+      const ids = placed(
+        folders().find((folder) => folder.id === scope)?.items || [],
+        moved.slice(2),
+        token.slice(2),
+        where === "after",
+      );
+      saveFolders(folders().map((folder) => (folder.id === scope ? { ...folder, items: ids } : folder)));
+    }
+  });
+}
+
+function dropTarget(node, folderId) {
+  node.addEventListener("dragover", (event) => {
+    if (dragging?.startsWith("m:")) {
+      event.preventDefault();
+      node.classList.add("drop-here");
+    }
+  });
+  node.addEventListener("dragleave", (event) => !node.contains(event.relatedTarget) && node.classList.remove("drop-here"));
+  node.addEventListener("drop", (event) => {
+    node.classList.remove("drop-here");
+    if (dragging?.startsWith("m:")) {
+      event.preventDefault();
+      moveTo([dragging.slice(2)], folderId);
+    }
+  });
+}
+
+function renderGrid(items, personalities) {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const folder = openFolder && folders().find((entry) => entry.id === openFolder);
+  if (!folder) {
+    openFolder = null;
+  }
+  const bar = part("folder-bar");
+  bar.hidden = !folder;
+  if (folder) {
+    const inside = folder.items.filter((id) => byId.has(id)).map((id) => byId.get(id));
+    bar.replaceChildren(...folderBar(folder, inside));
+    part("grid").replaceChildren(
+      ...(inside.length
+        ? inside.map((item) => card(item, personalities, folder.id))
+        : [el("p", { class: "muted mascot-folder-empty" }, "Drag mascots here from the main page, or add new ones while this folder is open.")]),
+    );
+    return;
+  }
+  const filed = new Set(folders().flatMap((entry) => entry.items));
+  const tokens = [
+    ...folders().map((entry) => `f:${entry.id}`),
+    ...items.filter((item) => !filed.has(item.id)).map((item) => `m:${item.id}`),
+  ];
+  rootTokens = sortByOrder(tokens, rootOrder());
+  part("grid").replaceChildren(
+    ...rootTokens.map((token) => {
+      const id = token.slice(2);
+      if (token.startsWith("m:")) {
+        return card(byId.get(id), personalities, "root");
+      }
+      const entry = folders().find((one) => one.id === id);
+      return folderCard(entry, entry.items.filter((one) => byId.has(one)).map((one) => byId.get(one)));
+    }),
+  );
+}
+
+function folderIcon() {
+  const box = svg("svg", { viewBox: "0 0 24 24", class: "mascot-folder-icon", "aria-hidden": "true" });
+  box.append(svg("path", { d: "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" }));
+  return box;
+}
+
+function folderCard(folder, inside) {
+  const open = () => {
+    openFolder = folder.id;
+    load();
+  };
+  const shown = inside.filter((item) => item.shown).length;
+  const thumbs = inside.slice(0, 4).map((item) => el("img", { src: pictureOf(item), alt: "", draggable: "false" }));
+  const node = el(
+    "div",
+    {
+      class: `mascot-card mascot-folder ${shown ? "on" : ""}`,
+      role: "button",
+      tabindex: "0",
+      onclick: open,
+      onkeydown: (event) => event.key === "Enter" && event.target === event.currentTarget && open(),
+    },
+    el("div", { class: `mascot-pic folder-pics n${thumbs.length}` }, ...(thumbs.length ? thumbs : [folderIcon()])),
+    el(
+      "div",
+      { class: "mascot-foot" },
+      folderIcon(),
+      el(
+        "div",
+        { class: "mascot-meta" },
+        el("b", {}, folder.name),
+        el(
+          "span",
+          { class: "small-text" },
+          shown
+            ? t("{shown} of {count} on your desktop", { shown, count: inside.length })
+            : t(inside.length === 1 ? "1 mascot" : "{count} mascots", { count: inside.length }),
+        ),
+      ),
+    ),
+  );
+  sortable(node, `f:${folder.id}`, "root");
+  return node;
+}
+
+function folderBar(folder, inside) {
+  const back = el("button", { class: "btn secondary small mascot-folder-back" }, "← All mascots");
+  back.onclick = () => {
+    openFolder = null;
+    load();
+  };
+  dropTarget(back, null);
+
+  const name = el("input", { type: "text", maxlength: 40, class: "mascot-folder-name", "aria-label": t("Folder name") });
+  name.value = folder.name;
+  name.onchange = () => {
+    const value = name.value.trim();
+    if (!value) {
+      name.value = folder.name;
+      return;
+    }
+    saveFolders(folders().map((entry) => (entry.id === folder.id ? { ...entry, name: value } : entry)));
+  };
+  name.onkeydown = (event) => event.key === "Enter" && name.blur();
+
+  const anyOff = inside.some((item) => !item.shown);
+  const all = el("button", { class: "btn secondary small" }, anyOff ? "Show all" : "Hide all");
+  all.disabled = !inside.length;
+  all.onclick = async () => {
+    for (const item of inside) {
+      if (item.shown !== anyOff) {
+        await call("show_mascot", { id: item.id, shown: anyOff });
+      }
+    }
+    load();
+  };
+
+  const remove = el("button", { class: "btn danger small" });
+  confirmButton(remove, "Delete folder", async () => {
+    openFolder = null;
+    await saveFolders(folders().filter((entry) => entry.id !== folder.id));
+  });
+
+  const others = folders()
+    .filter((entry) => entry.id !== folder.id)
+    .map((entry) => {
+      const chip = el("button", { class: "btn secondary small mascot-folder-chip" }, folderIcon(), entry.name);
+      chip.onclick = () => {
+        openFolder = entry.id;
+        load();
+      };
+      dropTarget(chip, entry.id);
+      return chip;
+    });
+
+  return [
+    back,
+    name,
+    el("span", { class: "muted small-text" }, "The mascots inside go back to the main page."),
+    all,
+    remove,
+    others.length ? el("div", { class: "mascot-folder-chips" }, ...others) : null,
+  ];
+}
+
+async function askFolderName() {
+  const input = el("input", { type: "text", maxlength: 40, style: { width: "100%", boxSizing: "border-box" } });
+  const answer = await openDialog({
+    title: "New folder",
+    body: el("div", { class: "line-fields" }, input),
+    actions: [
+      { label: "Cancel", kind: "secondary", value: null },
+      { label: "Create", value: "save" },
+    ],
+    onOpen: (finish) => {
+      input.focus();
+      input.addEventListener("keydown", (event) => event.key === "Enter" && finish("save"));
+    },
+  });
+  const name = input.value.trim();
+  return answer === "save" && name ? name : null;
+}
+
+async function newFolder() {
+  const name = await askFolderName();
+  if (!name) {
+    return;
+  }
+  const id = `f${Date.now().toString(36)}`;
+  openFolder = id;
+  await saveFolders([...folders(), { id, name, items: [] }]);
+}
+
+function folderPicker(item) {
+  const select = el(
+    "select",
+    {},
+    el("option", { value: "" }, "None"),
+    ...folders().map((folder) => el("option", { value: folder.id, selected: folderOf(item.id)?.id === folder.id }, folder.name)),
+  );
+  select.onchange = () => moveTo([item.id], select.value || null);
+  return select;
 }
 
 function cutoutRow() {
@@ -308,7 +627,7 @@ function gearIcon() {
   return box;
 }
 
-function card(item, personalities) {
+function card(item, personalities, scope = "root") {
   const picture = el("img", { src: pictureOf(item), alt: "", draggable: "false" });
   const flip = () => call("show_mascot", { id: item.id, shown: !item.shown });
 
@@ -318,7 +637,7 @@ function card(item, personalities) {
     mascotSettings(item, personalities);
   };
 
-  return el(
+  const node = el(
     "div",
     {
       class: `mascot-card ${item.shown ? "on" : ""}`,
@@ -344,6 +663,8 @@ function card(item, personalities) {
       settings,
     ),
   );
+  sortable(node, `m:${item.id}`, scope);
+  return node;
 }
 
 const STUDIO_TOOLS = [
@@ -650,7 +971,7 @@ function mascotSettings(item, personalities) {
 
     const done = el("button", { class: "btn small" }, "Done");
     done.onclick = close;
-    const back = el("button", { class: "studio-back", title: "Back", "aria-label": "Back" }, "←");
+    const back = el("button", { class: "studio-back", title: "Go back", "aria-label": "Go back" }, "←");
     back.onclick = close;
 
     const topbar = el(
@@ -886,6 +1207,7 @@ function generalPanel(item, personalities, hooks) {
     el("div", { class: "field" }, el("span", {}, "Size"), el("div", { class: "row" }, size, sizeLabel)),
     el("div", { class: "field" }, el("span", {}, "Personality"), personality),
     el("div", { class: "row" }, editLines),
+    folders().length ? el("div", { class: "field" }, el("span", {}, "Folder"), folderPicker(item)) : null,
     el("div", { class: "field-label" }, "Talking"),
     silent,
     el("div", { class: "field-label" }, "On the desktop"),
@@ -1584,10 +1906,31 @@ async function shareMascot(item) {
 }
 
 async function addMascot() {
-  const path = await pickFile({ title: "Choose a mascot image", filters: MASCOT_FILTERS });
-  if (path) {
-    await call("add_mascot", { path });
+  const paths = await pickFiles({ title: "Choose mascot images", filters: MASCOT_FILTERS });
+  if (!paths.length) {
+    return;
   }
+  const single = paths.length === 1;
+  const added = [];
+  let failed = 0;
+  for (const path of paths) {
+    try {
+      added.push(await (single ? call : invoke)("add_mascot", { path, shown: single }));
+    } catch {
+      failed += 1;
+    }
+  }
+  if (openFolder && added.length) {
+    await moveTo(added, openFolder);
+  }
+  if (!single) {
+    toast(
+      failed
+        ? t("{added} mascots added, {failed} couldn't be read.", { added: added.length, failed })
+        : t("{added} mascots added. Click one to put it on your desktop.", { added: added.length }),
+    );
+  }
+  load();
 }
 
 register({ id: "mascots", build, show: () => load({ fresh: true }) });

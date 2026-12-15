@@ -10,7 +10,7 @@ import {
   readingProgress,
   shortDate,
   shortDuration,
-  weekday,
+  weekdayDate,
 } from "../format.js";
 import { invoke, fileUrl, listen } from "../tauri.js";
 import { register, show } from "../router.js";
@@ -146,8 +146,22 @@ async function load() {
 
   part("play").hidden = !exe;
   part("shortcut").hidden = !exe;
+  const archived = !!entry.archived;
+  part("archive").textContent = t(archived ? "Restore" : "Archive");
+  part("archive").title = t(archived ? "Put it back in your library" : "Hide it from your library. Its time stays on your profile.");
+  part("archive").onclick = () => archiveGame(key, game.name, !archived);
   part("remove").textContent = t("Delete…");
   part("remove").onclick = () => deleteGame(key, game.name);
+}
+
+async function archiveGame(key, name, on) {
+  await call("update_game", { key, fields: { archived: on } });
+  toast(
+    on
+      ? t("{name} was archived. Its time stays on your profile.", { name })
+      : t("{name} is back in your library", { name }),
+  );
+  show(on ? "library" : "game", { key });
 }
 
 async function deleteGame(key, name) {
@@ -162,14 +176,20 @@ async function deleteGame(key, name) {
         {},
         el("li", {}, "its time read, history and status"),
         el("li", {}, "its covers and VNDB info saved on this PC"),
+        el("li", {}, "its hours on your Shiori profile"),
       ),
       el("p", { class: "hint-text" }, "Screenshots are kept. If you start it again, it comes back as a new VN."),
+      el("p", { class: "hint-text" }, "Just making space? Uninstall the game and archive it here instead: you keep its time."),
     ),
     actions: [
       { label: "Cancel", kind: "secondary", value: false },
+      { label: "Archive instead", kind: "secondary", value: "archive" },
       { label: "Delete", kind: "danger", value: true },
     ],
   });
+  if (sure === "archive") {
+    return archiveGame(key, name, true);
+  }
   if (!sure) {
     return;
   }
@@ -490,7 +510,7 @@ function dailyPoints(today) {
   const points = [];
   for (let back = 29; back >= 0; back--) {
     const day = addDays(today, -back);
-    points.push({ day, seconds: daySeconds(day), tip: `${weekday(day)} ${shortDate(day, today)}` });
+    points.push({ day, seconds: daySeconds(day), tip: weekdayDate(day, today) });
   }
   return points;
 }
@@ -802,6 +822,9 @@ async function clearRoute() {
 }
 
 function guideNote(english) {
+  if (guide.source === "community") {
+    return "Written by a Shiori reader and checked by the team. Tick the choices as you make them.";
+  }
   if (guide.source === "nook") {
     return "From NookGaming, in English. Tick the choices as you make them.";
   }
@@ -827,7 +850,8 @@ function renderGuide() {
   const found = guide && guide.routes;
   part("guide-overlay").hidden = !found;
   part("guide-spoilers").parentElement.hidden = !found;
-  part("guide-english").parentElement.hidden = !found || guide.source === "nook";
+  part("guide-english").parentElement.hidden =
+    !found || guide.source === "nook" || guide.source === "community";
 
   if (!guide || guide.loading) {
     box.replaceChildren(el("div", { class: "hint-text" }, "Looking for a walkthrough…"));
@@ -889,7 +913,11 @@ function renderGuide() {
     el(
       "button",
       { class: "link", onclick: () => call("open_url", { url: guide.url }) },
-      raw("span", {}, `${guide.source === "nook" ? "NookGaming" : "Seiya-Saiga"} · ${guide.title}`),
+      raw(
+        "span",
+        {},
+        `${SOURCES.find((s) => s.id === guide.source)?.label || "Seiya-Saiga"} · ${guide.title}`,
+      ),
     ),
     el(
       "div",
@@ -903,11 +931,13 @@ function renderGuide() {
   const sameRoute = box.dataset.route === String(guide.route);
   box.dataset.route = String(guide.route);
   box.replaceChildren(
-    el("div", { class: "guide-head" }, el("p", { class: "hint-text" }, guideNote(english)), sourcePicker()),
-    tabs,
-    routeArt(route),
-    steps,
-    footer,
+    ...[
+      el("div", { class: "guide-head" }, el("p", { class: "hint-text" }, guideNote(english)), sourcePicker()),
+      tabs,
+      routeArt(route),
+      steps,
+      footer,
+    ].filter(Boolean),
   );
   const old = sameRoute ? lastScroll : null;
   if (old !== null) {

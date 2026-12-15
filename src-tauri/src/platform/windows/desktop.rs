@@ -43,10 +43,6 @@ fn hwnd(h: isize) -> HWND {
     HWND(h as *mut c_void)
 }
 
-pub fn handle_of<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> Option<isize> {
-    window.hwnd().ok().map(|h| h.0 as isize)
-}
-
 pub fn window_title(h: isize) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd(h));
@@ -255,6 +251,10 @@ pub fn ensure_topmost(h: isize) -> bool {
     }
     put_after(window, HWND_TOPMOST);
     true
+}
+
+pub fn lift(h: isize, topmost: bool) {
+    put_after(HWND(h as *mut c_void), if topmost { HWND_TOPMOST } else { HWND_TOP });
 }
 
 pub fn stack_above(h: isize, under: isize) {

@@ -44,16 +44,18 @@ pub fn list_mascots(shared: SharedState) -> Vec<GalleryItem> {
 }
 
 #[tauri::command(async)]
-pub fn add_mascot(app: AppHandle, shared: SharedState, path: String) -> Result<(), String> {
+pub fn add_mascot(app: AppHandle, shared: SharedState, path: String, shown: Option<bool>) -> Result<String, String> {
     let path = Path::new(&path);
     let id = if mascot_pack::is_pack(path) {
         mascot_pack::import(&shared, path)?
     } else {
         mascot::add_to_gallery(&shared, path)?
     };
-    mascot::set_shown(&shared, &id, true);
+    if shown.unwrap_or(true) {
+        mascot::set_shown(&shared, &id, true);
+    }
     mascot::refresh(&app);
-    Ok(())
+    Ok(id)
 }
 
 #[tauri::command(async)]

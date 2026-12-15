@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager};
 use super::{blocking, SharedState};
 use crate::engines::{normalize_exe, BUILTIN_BLACKLIST};
 use crate::state::{Cmd, Shared};
-use crate::{autostart, discord, hotkey, mascot, presence, screenshots, shell, ui_windows, updater, winapi};
+use crate::{autostart, discord, hotkey, mascot, presence, screenshots, shell, ui_windows, updater, desktop};
 
 pub fn allow_screenshot_folder(shared: &Shared) {
     let (root, others) = {
@@ -50,7 +50,10 @@ pub fn update_settings(
             changes.insert(name.into(), json!(normalized));
         }
     }
-    const NOT_ON_SCREEN: [&str; 12] = [
+    const NOT_ON_SCREEN: [&str; 15] = [
+        "mascot_balloon_click_through",
+        "mascot_folders",
+        "mascot_order",
         "mascot_hide_apps",
         "mascot_muted_moments",
         "mascot_hide_fullscreen",
@@ -107,6 +110,35 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+pub fn add_game_window(shared: SharedState, exe_path: String) -> Result<(), String> {
+    let exe = exe_path.rsplit('\\').next().unwrap_or("").to_string();
+    if exe.is_empty() {
+        return Err("no exe for this window".into());
+    }
+    let mut cfg = shared.config.lock().unwrap();
+    let wanted = normalize_exe(&exe);
+    let list: Vec<Value> = cfg
+        .get("blacklist_exe")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|v| v.as_str().map(normalize_exe).as_deref() != Some(wanted.as_str()))
+        .collect();
+    cfg.update(Map::from_iter([("blacklist_exe".into(), Value::Array(list))]))
+        .map_err(|e| e.to_string())?;
+    let key = cfg.key_for(&exe, &exe_path);
+    cfg.set_game(&key, Map::from_iter([("path".into(), json!(exe_path))]));
+    let settings = cfg.data().clone();
+    drop(cfg);
+
+    shared.send(Cmd::Reload);
+    shared.emit("settings-changed", settings);
+    shared.emit("library-changed", json!({ "key": key }));
+    Ok(())
+}
+
+#[tauri::command(async)]
 pub fn not_a_vn(shared: SharedState, exe: String) -> Result<(), String> {
     let mut cfg = shared.config.lock().unwrap();
     let mut list: Vec<Value> = cfg
@@ -137,10 +169,10 @@ pub fn not_a_vn(shared: SharedState, exe: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn list_windows() -> Vec<winapi::WindowInfo> {
-    winapi::list_top_level_windows()
+pub fn list_windows() -> Vec<desktop::WindowInfo> {
+    desktop::list_top_level_windows()
         .into_iter()
-        .filter(|w| !BUILTIN_BLACKLIST.contains(&w.exe().to_lowercase().as_str()))
+        .filter(|w| !crate::engines::is_self(w) && !BUILTIN_BLACKLIST.contains(&w.exe().to_lowercase().as_str()))
         .collect()
 }
 
@@ -161,11 +193,12 @@ pub async fn test_discord(client_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn check_vndb_token(shared: SharedState<'_>, token: String) -> Result<String, String> {
+pub async fn check_vndb_token(shared: SharedState<'_>, token: String) -> Result<Value, String> {
     let shared = Arc::clone(&shared);
     blocking(move || {
         let user = shared.vndb.list_user(token.trim())?;
-        Ok(user["username"].as_str().unwrap_or("").to_string())
+        let private = shared.vndb.reads_private(token.trim())?;
+        Ok(json!({ "name": user["username"].as_str().unwrap_or(""), "private": private }))
     })
     .await
 }
@@ -229,7 +262,7 @@ pub fn set_background(shared: SharedState, path: Option<String>) -> Result<(), S
 }
 
 fn last_read(shared: &Shared) -> Option<crate::state::Snapshot> {
-    let (key, entry, cover, playtime) = {
+    let (key, entry, cover, playtime, release_titles) = {
         let cfg = shared.config.lock().unwrap();
         let last = |e: &Map<String, Value>| e.get("last_played").and_then(Value::as_i64).unwrap_or(0);
         let (key, entry) = super::library::visible_games(&cfg)
@@ -238,7 +271,7 @@ fn last_read(shared: &Shared) -> Option<crate::state::Snapshot> {
             .max_by_key(|(_, e)| last(e))?;
         let cover = cfg.cached_cover(&entry).map(|p| p.to_string_lossy().to_string());
         let playtime = cfg.playtime(&key);
-        (key, entry, cover, playtime)
+        (key, entry, cover, playtime, cfg.release_titles())
     };
     let text = |f: &str| entry.get(f).and_then(Value::as_str).unwrap_or("").to_string();
     let vn = [text("vndb_id"), text("matched_vndb_id")]
@@ -251,7 +284,7 @@ fn last_read(shared: &Shared) -> Option<crate::state::Snapshot> {
 
     Some(crate::state::Snapshot {
         detected: true,
-        game_name: screenshots::display_name(&key, &entry),
+        game_name: screenshots::display_name(&key, &entry, crate::config::Titles { release: release_titles, original: false }),
         key,
         section_label: section,
         vn,
@@ -280,7 +313,7 @@ fn preview(shared: &Shared, custom: &Value) -> Value {
         let cfg = shared.config.lock().unwrap();
         let language = presence::language(&cfg);
         match &snap {
-            Some(snap) => presence::vars(snap, &cfg.game(&snap.key), &cfg.str("title_language"), language),
+            Some(snap) => presence::vars(snap, &cfg.game(&snap.key), &cfg.str("title_language"), language, cfg.release_titles()),
             None => presence::sample_vars(language),
         }
     };

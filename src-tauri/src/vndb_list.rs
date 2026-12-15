@@ -50,8 +50,8 @@ pub fn sync_status(
             .get_or_insert_with(HashSet::new)
             .remove(&vn_id);
 
-        let now = match result {
-            Ok(now) => now,
+        let (now, theirs) = match result {
+            Ok(found) => found,
             Err(e) => {
                 shared.vndb_message(false, format!("VNDB list sync failed: {e}"));
                 return;
@@ -62,6 +62,15 @@ pub fn sync_status(
         fields.insert("vndb_synced".into(), json!(vn_id));
         if now != status {
             fields.insert("status".into(), json!(now));
+            let entry = shared.config.lock().unwrap().game(&key);
+            if now == "finished" {
+                let at = theirs.finished.as_deref().map(finished_at).unwrap_or(0);
+                fields.insert("finished_at".into(), json!(if num(&entry, "finished_at") > 0 { num(&entry, "finished_at") } else { at }));
+            }
+            let started = theirs.started.as_deref().map(finished_at).unwrap_or(0);
+            if started > 0 && num(&entry, "started_at") == 0 {
+                fields.insert("started_at".into(), json!(started));
+            }
         }
         shared.config.lock().unwrap().set_game(&key, fields);
 
@@ -389,10 +398,60 @@ pub fn pull_preview(shared: &Arc<Shared>) -> Result<Value, String> {
         kept.push(item);
     }
     *PULLED.lock().unwrap() = kept;
-    Ok(json!({ "items": items, "list": list.len(), "lengths": lengths.len() }))
+    let private_hidden = !shared.vndb.reads_private(&token).unwrap_or(true);
+    Ok(json!({ "items": items, "list": list.len(), "lengths": lengths.len(), "private_hidden": private_hidden }))
 }
 
-fn unignore(cfg: &mut crate::config::Config, id: &str) {
+pub const SHARED_LISTS: &str = "vndb_shared_lists";
+const SHARED_MAX: usize = 500;
+
+pub fn shared_labels(cfg: &crate::config::Config) -> Vec<i64> {
+    cfg.get(SHARED_LISTS)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|list| list["label"].as_i64())
+        .collect()
+}
+
+pub fn share_snapshot(cfg: &mut crate::config::Config, label: i64, name: Option<&str>, vns: Option<&[crate::vndb::VnResult]>) {
+    let mut lists: Vec<Value> = cfg.get(SHARED_LISTS).and_then(Value::as_array).cloned().unwrap_or_default();
+    let old = lists.iter().position(|list| list["label"].as_i64() == Some(label));
+    let Some(vns) = vns else {
+        if let Some(index) = old {
+            lists.remove(index);
+            let _ = cfg.update(Map::from_iter([(SHARED_LISTS.to_string(), json!(lists))]));
+        }
+        return;
+    };
+    let name: String = name
+        .map(str::to_string)
+        .or_else(|| old.and_then(|index| lists[index]["name"].as_str().map(str::to_string)))
+        .unwrap_or_default()
+        .chars()
+        .take(40)
+        .collect();
+    let items: Vec<Value> = vns
+        .iter()
+        .take(SHARED_MAX)
+        .map(|vn| {
+            json!({
+                "id": vn.id,
+                "t": vn.title.chars().take(80).collect::<String>(),
+                "cv": vn.image_url,
+                "x": !vn.public_safe,
+            })
+        })
+        .collect();
+    let entry = json!({ "label": label, "name": name, "vns": items });
+    match old {
+        Some(index) => lists[index] = entry,
+        None => lists.push(entry),
+    }
+    let _ = cfg.update(Map::from_iter([(SHARED_LISTS.to_string(), json!(lists))]));
+}
+
+pub fn unignore(cfg: &mut crate::config::Config, id: &str) {
     let Some(ignored) = cfg.get("vndb_import_ignored").and_then(Value::as_array).cloned() else { return };
     let kept: Vec<Value> = ignored.into_iter().filter(|value| value.as_str() != Some(id)).collect();
     let _ = cfg.update(Map::from_iter([("vndb_import_ignored".into(), json!(kept))]));
@@ -513,6 +572,12 @@ pub fn absorb_import(cfg: &mut crate::config::Config, key: &str, vn_id: &str) ->
     if vn_id.is_empty() || key == imported || !cfg.all_games().contains_key(&imported) {
         return false;
     }
+    let status = cfg.game(&imported).get("status").and_then(Value::as_str).unwrap_or("").to_string();
+    let current = cfg.game(key).get("status").and_then(Value::as_str).unwrap_or("").to_string();
+    if !status.is_empty() && (current.is_empty() || current == "playing") {
+        let finished = cfg.game(&imported).get("finished_at").and_then(Value::as_i64).unwrap_or(0);
+        cfg.set_game(key, Map::from_iter([("status".into(), json!(status)), ("finished_at".into(), json!(finished))]));
+    }
     cfg.merge_games(&imported, key);
     true
 }
@@ -557,6 +622,7 @@ mod tests {
             Map::from_iter([
                 ("path".into(), json!(r"C:\vn\SabbatOfTheWitch.exe")),
                 ("vndb_id".into(), json!("v16044")),
+                ("status".into(), json!("playing")),
             ]),
         );
 

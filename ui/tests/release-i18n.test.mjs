@@ -3,7 +3,7 @@ import { equal, ok, rejects } from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const codes = ["en", "ja", "fr", "es", "pt", "ru", "vi", "zh-CN", "zh-HK", "zh-TW"];
+const codes = ["en", "ja", "fr", "es", "pt", "ru", "vi", "zh-CN", "zh-HK", "zh-TW", "ko"];
 const locales = Object.fromEntries(await Promise.all(codes.map(async (code) => [
   code,
   JSON.parse(await readFile(new URL(`../locales/${code}.json`, import.meta.url), "utf8")).ui,
@@ -63,5 +63,19 @@ test("release errors are translated in every language without losing details", a
       const template = locales[code][key] ?? key;
       equal(box.textContent, template.replace(/\{(?:error|id)\}/, () => value), `${code}: ${message}`);
     }
+  }
+});
+
+test("screenshot errors are translated in every language", async () => {
+  const { box, loadLanguage, call } = await setup();
+  const key = "Some screenshots couldn't be moved: {error}";
+  const detail = "Access is denied. (os error 5)";
+  const message = key.replace("{error}", detail);
+  for (const code of codes) {
+    await loadLanguage(code);
+    await rejects(call("test", { error: message }), (error) => error === message);
+    ok(Object.hasOwn(locales[code], key), `${code}: missing ${key}`);
+    equal(box.textContent, locales[code][key].replace("{error}", () => detail), `${code}: ${message}`);
+    ok(Object.hasOwn(locales[code], "Windows refused the capture."), `${code}: missing the capture error`);
   }
 });

@@ -33,7 +33,7 @@ pub fn run(shared: Arc<Shared>) {
 }
 
 // desktop entry creation should be in a better place, but whatevs
-const ICON: &[u8] = include_bytes!("../../icons/128x128.png");
+const ICON: &[u8] = include_bytes!("../../../icons/128x128.png");
 
 fn ensure_desktop_entry(app_id: &str) {
     let Some(home) = std::env::var_os("HOME") else { return };

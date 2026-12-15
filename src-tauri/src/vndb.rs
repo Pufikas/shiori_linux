@@ -30,6 +30,7 @@ pub struct VnResult {
     pub image_url: String,
     pub thumb_url: String,
     pub nsfw: bool,
+    pub public_safe: bool,
     pub rating: f64,
     pub length_minutes: i64,
     pub other_titles: Vec<String>,
@@ -85,6 +86,7 @@ impl VnResult {
             image_url: text(&o["image"]["url"]),
             thumb_url: text(&o["image"]["thumbnail"]),
             nsfw: is_nsfw(&o["image"]),
+            public_safe: crate::cloud::safe_image_scores(o["image"]["sexual"].as_f64(), o["image"]["violence"].as_f64()),
             rating: o["rating"].as_f64().unwrap_or(0.0),
             length_minutes: o["length_minutes"].as_i64().unwrap_or(0),
             other_titles: other_titles(o),
@@ -300,6 +302,32 @@ fn collect_vn_dates(
     collect_dates(&ids, 'v', fetch, |vn| Ok((text(&vn["id"]), text(&vn["released"]))))
 }
 
+fn collect_titles(
+    ids: &[String],
+    mut fetch: impl FnMut(&Value) -> Result<Value, String>,
+) -> Result<HashMap<String, (String, String)>, String> {
+    let ids: Vec<String> = ids.iter().map(|id| vn_id(id)).filter(|id| valid_vndb_id(id, 'v')).collect();
+    let mut titles = HashMap::new();
+    for chunk in ids.chunks(100) {
+        let mut filters = vec![json!("or")];
+        filters.extend(chunk.iter().map(|id| json!(["id", "=", id])));
+        let filters = if chunk.len() == 1 {
+            filters[1].clone()
+        } else {
+            Value::Array(filters)
+        };
+        let body = json!({"filters": filters, "fields": "title,alttitle", "results": 100});
+        let data = fetch(&body)?;
+        let results = data["results"]
+            .as_array()
+            .ok_or_else(|| "Couldn't read titles from VNDB.".to_string())?;
+        for vn in results {
+            titles.insert(text(&vn["id"]), (text(&vn["title"]), text(&vn["alttitle"])));
+        }
+    }
+    Ok(titles)
+}
+
 pub struct Vndb {
     http: reqwest::blocking::Client,
     last_call: Mutex<Instant>,
@@ -481,6 +509,16 @@ impl Vndb {
         collect_vn_dates(ids, |body| self.post("/vn", body))
     }
 
+    pub fn cached_titles(&self, id: &str) -> Option<(String, String)> {
+        let raw = self.cached_raw(id)?;
+        let title = text(&raw["title"]);
+        (!title.is_empty()).then(|| (title, text(&raw["alttitle"])))
+    }
+
+    pub fn titles(&self, ids: &[String]) -> Result<HashMap<String, (String, String)>, String> {
+        collect_titles(ids, |body| self.post("/vn", body))
+    }
+
     pub fn selected_release_dates(&self, ids: &[String]) -> Result<HashMap<String, String>, String> {
         collect_selected_release_dates(ids, |body| self.post("/release", body))
     }
@@ -629,6 +667,11 @@ impl Vndb {
             .unwrap()
             .insert(token.to_string(), user.clone());
         Ok(user)
+    }
+
+    pub fn reads_private(&self, token: &str) -> Result<bool, String> {
+        let user = self.token_user(token)?;
+        Ok(user["permissions"].as_array().is_some_and(|perms| perms.iter().any(|p| p == "listread")))
     }
 
     pub fn list_user(&self, token: &str) -> Result<Value, String> {
@@ -842,8 +885,10 @@ pub fn push_list_status(
     status: &str,
     keep_existing: bool,
     dates: &ListDates,
-) -> Result<String, String> {
+) -> Result<(String, ListDates), String> {
     let entry = vndb.list_entry(token, id)?.unwrap_or(Value::Null);
+    let day = |field: &str| entry[field].as_str().filter(|d| !d.is_empty()).map(str::to_string);
+    let theirs = ListDates { started: day("started"), finished: day("finished") };
     let label_ids: Vec<i64> = entry["labels"]
         .as_array()
         .into_iter()
@@ -858,13 +903,13 @@ pub fn push_list_status(
         .unwrap_or_default();
 
     if current == status || (!current.is_empty() && keep_existing) {
-        return Ok(current);
+        return Ok((current, theirs));
     }
 
     let all_labels: Vec<i64> = LIST_LABELS.iter().map(|(_, label)| *label).collect();
     if status.is_empty() {
         vndb.update_list_entry(token, id, &json!({"labels_unset": all_labels}))?;
-        return Ok(String::new());
+        return Ok((String::new(), theirs));
     }
 
     let Some((_, label)) = LIST_LABELS.iter().find(|(name, _)| *name == status) else {
@@ -883,7 +928,7 @@ pub fn push_list_status(
     }
 
     vndb.update_list_entry(token, id, &changes)?;
-    Ok(status.to_string())
+    Ok((status.to_string(), theirs))
 }
 
 pub fn similarity(a: &str, b: &str) -> f64 {
@@ -1044,6 +1089,27 @@ mod tests {
         assert!(!dates.contains_key("v42"));
         assert!(asked.iter().all(|filter| !filter.contains("x12") && !filter.contains("v123456789") && !filter.contains("\"v0\"")));
         assert!(collect_vn_dates(&["v1".into(), "v2".into()], |_| Err("network error".into())).is_err());
+    }
+
+    #[test]
+    fn titles_are_asked_together_and_skip_bad_ids() {
+        let ids: Vec<String> = ["v1", "x12", "v2"].map(String::from).to_vec();
+        let mut asked = Vec::new();
+        let titles = collect_titles(&ids, |body| {
+            asked.push(body.clone());
+            Ok(json!({"results": [
+                {"id": "v1", "title": "Tsukihime", "alttitle": "月姫"},
+                {"id": "v2", "title": "Fate/stay night", "alttitle": null},
+            ]}))
+        })
+        .unwrap();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0]["fields"], "title,alttitle");
+        assert!(!asked[0]["filters"].to_string().contains("x12"));
+        assert_eq!(titles["v1"], ("Tsukihime".to_string(), "月姫".to_string()));
+        assert_eq!(titles["v2"], ("Fate/stay night".to_string(), String::new()));
+        assert!(collect_titles(&["v1".into()], |_| Err("network error".into())).is_err());
+        assert!(collect_titles(&["v1".into()], |_| Ok(json!({}))).is_err());
     }
 
     #[test]

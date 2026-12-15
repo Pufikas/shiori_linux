@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/lennmoe/shiori/releases"><img src="https://img.shields.io/github/downloads/lennmoe/shiori/total?color=3BA55D" alt="Release downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 and 11">
-  <img src="image/languages.svg" alt="10 languages">
+  <img src="image/languages.svg" alt="14 languages">
 </p>
 
 <p align="center">
@@ -62,7 +62,7 @@
 
 ## Get started
 
-1. **Download** [`shiori_setup.exe`](https://github.com/lennmoe/shiori/releases/latest) and run it. No admin rights needed. Prefer no install? Take `shiori.exe`, it runs from any folder.
+1. **Download** the `…_setup.exe` from the [latest release](https://github.com/lennmoe/shiori/releases/latest) and run it. No admin rights needed. Prefer no install? Take the other `.exe`, it runs from any folder.
 2. **Open Discord** (the desktop app), with *Settings → Activity Privacy → Share your detected activities* on.
 3. **Start a VN.** That's it: it shows up on your profile.
 
@@ -109,7 +109,7 @@ App data is located at:
 | **VNDB** | List sync · Load from VNDB · random pick from your wishlist · recommendations from the VNs you liked |
 | **Capture** | Screenshots and clips of the game window · instant replay · editor: crop, blur, captions, GIF, WebP, MP3 · size limit for Discord |
 | **Online** | Cloud backup · public profile and feed on [shiori.maia.moe](https://shiori.maia.moe) · VN Wrapped |
-| **Make it yours** | 16 themes or your own colors · background image · desktop mascots · 10 languages |
+| **Make it yours** | 16 themes or your own colors · background image · desktop mascots · 14 languages |
 
 <details>
 <summary><b>More screenshots</b></summary>
@@ -164,6 +164,29 @@ cd src-tauri && cargo test
 More in [Run from source](https://shioridocs.vercel.app/from-source/).
 
 </details>
+
+## Translations
+
+Shiori speaks 14 languages, thanks to:
+
+| Language | Translated by |
+|---|---|
+| <img src="ui/assets/flags/GB.png" width="20" alt=""> **English** | [lennmoe](https://github.com/lennmoe) |
+| <img src="ui/assets/flags/FR.png" width="20" alt=""> **Français** French | [lennmoe](https://github.com/lennmoe) |
+| <img src="ui/assets/flags/JP.png" width="20" alt=""> **日本語** Japanese | Needs improvement |
+| <img src="ui/assets/flags/BR.png" width="20" alt=""> **Português** Portuguese | Needs improvement |
+| <img src="ui/assets/flags/RU.png" width="20" alt=""> **Русский** Russian | Needs improvement |
+| <img src="ui/assets/flags/ES.png" width="20" alt=""> **Español** Spanish | [Mayzkl](https://github.com/Mayzkl) |
+| <img src="ui/assets/flags/VN.png" width="20" alt=""> **Tiếng Việt** Vietnamese | [kinne-luu](https://github.com/kinne-luu) |
+| <img src="ui/assets/flags/KR.png" width="20" alt=""> **한국어** Korean | [Fleta](https://github.com/Fleta) |
+| <img src="ui/assets/flags/ID.png" width="20" alt=""> **Bahasa Indonesia** Indonesian | [Raniiiiiiiii](https://github.com/Raniiiiiiiii) |
+| <img src="ui/assets/flags/DE.png" width="20" alt=""> **Deutsch** German | [SnowSoldier03](https://github.com/SnowSoldier03) |
+| <img src="ui/assets/flags/TR.png" width="20" alt=""> **Türkçe** Turkish | [ntrop6](https://github.com/ntrop6) |
+| <img src="ui/assets/flags/TW.png" width="20" alt=""> **繁體中文** Traditional Chinese | [peter910820](https://github.com/peter910820) |
+| <img src="ui/assets/flags/HK.png" width="20" alt=""> **繁體中文（香港）** Traditional Chinese (Hong Kong) | [PoloTheFirst](https://github.com/PoloTheFirst) |
+| <img src="ui/assets/flags/CN.png" width="20" alt=""> **简体中文** Simplified Chinese | [PoloTheFirst](https://github.com/PoloTheFirst) |
+
+Want to add or fix a language? Edit the file in [`ui/locales`](ui/locales) and open a pull request.
 
 ## Credits
 
