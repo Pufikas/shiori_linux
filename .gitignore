@@ -8,5 +8,4 @@ src-tauri/target/
 symbols/
 tools/symbolize/Cargo.lock
 tools/symbolize/target/
-video/
 wrapped/

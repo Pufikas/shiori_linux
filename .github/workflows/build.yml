@@ -1,0 +1,52 @@
+name: Build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Build
+        run: npx tauri build --bundles nsis
+
+      - name: Collect the files
+        id: files
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $name = "shiori_${version}_windows_x64"
+          $release = "src-tauri/target/release"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "$release/shiori.exe" "dist/${name}.exe"
+          $setup = Get-ChildItem "$release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          Copy-Item $setup.FullName "dist/${name}_setup.exe"
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shiori_${{ steps.files.outputs.version }}_windows_x64
+          path: dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shiori_${{ steps.files.outputs.version }}_windows_x64_symbols
+          path: src-tauri/target/release/shiori.pdb
+          retention-days: 90

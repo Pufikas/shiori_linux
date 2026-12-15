@@ -62,7 +62,7 @@
 
 ## Get started
 
-1. **Download** [`shiori_setup.exe`](https://github.com/lennmoe/shiori/releases/latest) and run it. No admin rights needed. Prefer no install? Take `shiori.exe`, it runs from any folder.
+1. **Download** the `…_setup.exe` from the [latest release](https://github.com/lennmoe/shiori/releases/latest) and run it. No admin rights needed. Prefer no install? Take the other `.exe`, it runs from any folder.
 2. **Open Discord** (the desktop app), with *Settings → Activity Privacy → Share your detected activities* on.
 3. **Start a VN.** That's it: it shows up on your profile.
 
