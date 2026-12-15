@@ -485,6 +485,18 @@ impl Engine {
             None => guess_game_name(&cleaned),
         });
 
+        let import_id = Some(text(&entry, "vndb_id"))
+            .filter(|id| !id.is_empty())
+            .or_else(|| vn.as_ref().map(|v| v.id.clone()))
+            .unwrap_or_default();
+        {
+            let mut cfg = self.shared.config.lock().unwrap();
+            if vndb_list::absorb_import(&mut cfg, &key, &import_id) {
+                entry = cfg.game(&key);
+                self.shared.emit("library-changed", json!({ "key": key }));
+            }
+        }
+
         let cover = self.resolve_cover(&entry, vn.as_ref(), nsfw_ok, &asset);
         let unmatched = matches!(self.auto_match.get(&key), Some(None));
         let learned = learned_fields(&entry, &game_name, vn.as_ref(), unmatched, &cover);
@@ -514,13 +526,6 @@ impl Engine {
             .unwrap_or_else(|| game_name.clone());
 
         let vn_id = text(&entry, "vndb_id");
-        {
-            let mut cfg = self.shared.config.lock().unwrap();
-            if vndb_list::absorb_import(&mut cfg, &key, &vn_id) {
-                entry = cfg.game(&key);
-                self.shared.emit("library-changed", json!({ "key": key }));
-            }
-        }
         let mark_playing = self.shared.config.lock().unwrap().bool("vndb_mark_playing");
         if mark_playing && !vn_id.is_empty() && text(&entry, "vndb_synced") != vn_id {
             let status = Some(text(&entry, "status"))

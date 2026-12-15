@@ -522,6 +522,12 @@ pub fn absorb_import(cfg: &mut crate::config::Config, key: &str, vn_id: &str) ->
     if vn_id.is_empty() || key == imported || !cfg.all_games().contains_key(&imported) {
         return false;
     }
+    let status = cfg.game(&imported).get("status").and_then(Value::as_str).unwrap_or("").to_string();
+    let current = cfg.game(key).get("status").and_then(Value::as_str).unwrap_or("").to_string();
+    if !status.is_empty() && (current.is_empty() || current == "playing") {
+        let finished = cfg.game(&imported).get("finished_at").and_then(Value::as_i64).unwrap_or(0);
+        cfg.set_game(key, Map::from_iter([("status".into(), json!(status)), ("finished_at".into(), json!(finished))]));
+    }
     cfg.merge_games(&imported, key);
     true
 }
@@ -566,6 +572,7 @@ mod tests {
             Map::from_iter([
                 ("path".into(), json!(r"C:\vn\SabbatOfTheWitch.exe")),
                 ("vndb_id".into(), json!("v16044")),
+                ("status".into(), json!("playing")),
             ]),
         );
 
