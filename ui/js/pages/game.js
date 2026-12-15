@@ -911,11 +911,13 @@ function renderGuide() {
   const sameRoute = box.dataset.route === String(guide.route);
   box.dataset.route = String(guide.route);
   box.replaceChildren(
-    el("div", { class: "guide-head" }, el("p", { class: "hint-text" }, guideNote(english)), sourcePicker()),
-    tabs,
-    routeArt(route),
-    steps,
-    footer,
+    ...[
+      el("div", { class: "guide-head" }, el("p", { class: "hint-text" }, guideNote(english)), sourcePicker()),
+      tabs,
+      routeArt(route),
+      steps,
+      footer,
+    ].filter(Boolean),
   );
   const old = sameRoute ? lastScroll : null;
   if (old !== null) {

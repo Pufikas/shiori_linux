@@ -734,6 +734,25 @@ function recorderSection() {
   return box;
 }
 
+function walkthroughLook() {
+  const range = el("input", { type: "range", min: 0, max: 100, step: 5, value: store.settings.walkthrough_opacity ?? 90 });
+  const label = el("span", { class: "muted", style: { width: "44px", textAlign: "right" } });
+  const showValue = () => (label.textContent = `${range.value}%`);
+  range.oninput = showValue;
+  range.onchange = () => save({ walkthrough_opacity: Number(range.value) });
+  showValue();
+  return [
+    el("div", { class: "field" }, el("span", {}, "Background"), el("div", { class: "row" }, range, label)),
+    hint("0%: only the text stays, with a shadow so you can read it over the game."),
+    toggle(
+      "Show buttons only on hover",
+      !!store.settings.walkthrough_hover_controls,
+      (on) => save({ walkthrough_hover_controls: on }),
+      "The route arrows, Undo, Done and × appear when your mouse is over the walkthrough.",
+    ),
+  ];
+}
+
 function walkthroughSection() {
   const options = el(
     "div",
@@ -757,6 +776,7 @@ function walkthroughSection() {
       (on) => save({ walkthrough_spoilers: on }),
       "Off: route names and endings stay blurred until you click them.",
     ),
+    ...walkthroughLook(),
   );
   options.hidden = store.settings.walkthrough_enabled === false;
   return [

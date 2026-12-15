@@ -158,6 +158,8 @@ fn defaults() -> Map<String, Value> {
         "walkthrough_hotkey": "Alt+W",
         "walkthrough_spoilers": false,
         "walkthrough_english": true,
+        "walkthrough_opacity": 90,
+        "walkthrough_hover_controls": false,
         "sync_token": "",
         "sync_user": "",
         "sync_auto_save": false,

@@ -14,7 +14,6 @@ import {
 } from "../components/walkthrough.js";
 
 const box = document.getElementById("guide");
-const AHEAD = 7;
 
 let state = null;
 let spoilers = false;
@@ -91,7 +90,12 @@ function grip() {
     }
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
-    const from = { x: event.screenX, y: event.screenY, w: window.innerWidth, h: window.innerHeight };
+    const from = {
+      x: event.screenX,
+      y: event.screenY,
+      w: window.innerWidth,
+      h: window.innerHeight,
+    };
     let size = null;
     let queued = false;
     const send = (save) => size && invoke("walkthrough_resize", { ...size, save }).catch(() => {});
@@ -174,42 +178,47 @@ function paint() {
     }
   }
   const rows = [];
-  let choices = 0;
-  for (let i = first; i < current.steps.length && choices < AHEAD; i++) {
+  for (let i = first; i < current.steps.length; i++) {
     rows.push(
       stepRow(saved, saved.route, i, { spoilers, english, onMark: mark, current: i === next }),
     );
-    if (current.steps[i].kind === "choice") {
-      choices += 1;
-    }
   }
 
   box.replaceChildren(
-    header(nav),
-    routeArt(current),
-    next < 0
-      ? el("p", { class: "muted guide-done" }, "Every choice of this route is ticked.")
-      : el("div", { class: "guide-steps" }, rows),
-    el(
-      "div",
-      { class: "guide-actions" },
+    ...[
+      header(nav),
+      routeArt(current),
+      next < 0
+        ? el("p", { class: "muted guide-done" }, "Every choice of this route is ticked.")
+        : el("div", { class: "guide-steps" }, rows),
       el(
-        "button",
-        {
-          class: "btn secondary small",
-          onclick: undo,
-          disabled: !saved.done.some((id) => id.startsWith(`${saved.route}-`)),
-        },
-        "Undo",
-      ),
-      next >= 0 &&
+        "div",
+        { class: "guide-actions" },
         el(
           "button",
-          { class: "btn small", onclick: () => mark(stepId(saved.route, next), true) },
-          "Done",
+          {
+            class: "btn secondary small",
+            onclick: undo,
+            disabled: !saved.done.some((id) => id.startsWith(`${saved.route}-`)),
+          },
+          "Undo",
         ),
-    ),
+        next >= 0 &&
+          el(
+            "button",
+            { class: "btn small", onclick: () => mark(stepId(saved.route, next), true) },
+            "Done",
+          ),
+      ),
+    ].filter(Boolean),
   );
+}
+
+function look(settings) {
+  const alpha = Math.min(100, Math.max(0, Number(settings?.walkthrough_opacity ?? 90)));
+  box.style.setProperty("--guide-a", String(alpha / 100));
+  box.classList.toggle("see-through", alpha < 60);
+  box.classList.toggle("hover-controls", !!settings?.walkthrough_hover_controls);
 }
 
 async function start() {
@@ -218,7 +227,9 @@ async function start() {
   const settings = (await invoke("get_state")).settings;
   spoilers = !!settings.walkthrough_spoilers;
   english = settings.walkthrough_english !== false;
+  look(settings);
   await listen("settings-changed", (event) => {
+    look(event.payload);
     spoilers = !!event.payload?.walkthrough_spoilers;
     english = event.payload?.walkthrough_english !== false;
     translateIfNeeded();

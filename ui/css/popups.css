@@ -124,18 +124,29 @@ body.balloon-window.right {
 }
 
 .guide-overlay {
+  --guide-a: 0.9;
+  --guide-bg: color-mix(in srgb, var(--surface) calc(var(--guide-a) * 100%), transparent);
+  --guide-line: color-mix(in srgb, var(--text) calc(var(--guide-a) * 12% + 4%), transparent);
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
   height: calc(100vh - 4px);
   margin: 2px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  background: var(--guide-bg);
+  border: 1px solid var(--guide-line);
   color: var(--text);
   box-sizing: border-box;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.guide-overlay.see-through {
+  --text: #fff;
+  --muted: rgba(255, 255, 255, 0.86);
+  --subtle: rgba(255, 255, 255, 0.64);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.7);
 }
 
 .guide-bar {
@@ -143,12 +154,20 @@ body.balloon-window.right {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 26px;
   cursor: grab;
-  min-height: 24px;
+}
+
+.guide-bar:active {
+  cursor: grabbing;
 }
 
 .guide-close {
+  flex: none;
+  width: 24px;
+  height: 24px;
   border: none;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   font-size: 18px;
@@ -157,6 +176,7 @@ body.balloon-window.right {
 }
 
 .guide-close:hover {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
   color: var(--text);
 }
 
@@ -169,17 +189,22 @@ body.balloon-window.right {
 }
 
 .guide-route button {
+  flex: none;
+  width: 24px;
+  height: 24px;
   border: none;
-  background: var(--surface-alt);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
   color: var(--text);
-  border-radius: 6px;
-  width: 22px;
-  height: 22px;
   cursor: pointer;
 }
 
+.guide-route button:hover {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
 .guide-route-name {
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -188,8 +213,9 @@ body.balloon-window.right {
 
 .guide-overlay .guide-steps {
   flex: 1;
-  overflow-y: auto;
   min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .guide-overlay .guide-step {
@@ -200,12 +226,36 @@ body.balloon-window.right {
   font-size: 12.5px;
 }
 
+.guide-overlay .guide-step.choice:hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.guide-overlay .guide-step.choice.current {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .guide-overlay .guide-done {
   flex: 1;
 }
 
-.guide-overlay {
-  position: relative;
+.guide-overlay .guide-art {
+  height: 92px;
+  margin: 0;
+  border-radius: 9px;
+  background: transparent;
+  opacity: calc(0.35 + var(--guide-a) * 0.65);
+}
+
+.guide-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.guide-overlay.see-through .btn.secondary,
+.guide-overlay.see-through .guide-route button {
+  background: rgba(0, 0, 0, 0.45);
 }
 
 .guide-grip {
@@ -215,9 +265,9 @@ body.balloon-window.right {
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
-  border-radius: 0 0 10px 0;
-  background: linear-gradient(135deg, transparent 50%, var(--border) 50%, var(--border) 58%, transparent 58%, transparent 70%, var(--border) 70%, var(--border) 78%, transparent 78%);
-  opacity: 0.7;
+  border-radius: 0 0 12px 0;
+  background: linear-gradient(135deg, transparent 50%, var(--guide-line) 50%, var(--guide-line) 58%, transparent 58%, transparent 70%, var(--guide-line) 70%, var(--guide-line) 78%, transparent 78%);
+  opacity: 0.8;
   touch-action: none;
 }
 
@@ -225,16 +275,25 @@ body.balloon-window.right {
   opacity: 1;
 }
 
-.guide-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
+.guide-overlay.hover-controls .guide-route button,
+.guide-overlay.hover-controls .guide-close,
+.guide-overlay.hover-controls .guide-actions,
+.guide-overlay.hover-controls .guide-grip {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
 }
 
-.guide-overlay .guide-art {
-  height: 92px;
-  margin: 0;
-  border-radius: 8px;
+.guide-overlay.hover-controls:hover .guide-route button,
+.guide-overlay.hover-controls:hover .guide-close,
+.guide-overlay.hover-controls:hover .guide-actions,
+.guide-overlay.hover-controls:hover .guide-grip {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.guide-overlay.hover-controls:not(:hover) {
+  border-color: transparent;
 }
 
 body.mascot-window #sprite {
