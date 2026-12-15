@@ -129,6 +129,7 @@ fn defaults() -> Map<String, Value> {
         "language": "auto",
         "mascot_height": 420,
         "mascot_talk": true,
+        "mascot_balloon_click_through": false,
         "mascot_turns": "random",
         "mascot_line_order": "shuffle",
         "mascot_topmost": false,

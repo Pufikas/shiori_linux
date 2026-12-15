@@ -191,6 +191,12 @@ function options() {
     group(
       "Talking",
       toggle("Speech balloons", settings.mascot_talk, (on) => save({ mascot_talk: on })),
+      toggle(
+        "Clicks go through the balloon",
+        !!settings.mascot_balloon_click_through,
+        (on) => save({ mascot_balloon_click_through: on }),
+        "So you don't close it by accident when it pops up where you click.",
+      ),
       el("div", { class: "field" }, el("span", {}, "Talk on their own"), chatter),
       el("div", { class: "hint-text" }, "After this long without saying anything."),
       el(

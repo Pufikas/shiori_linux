@@ -389,8 +389,11 @@ fn watch_bubble(app: &AppHandle) {
                     raise(&window, &mascot);
                 }
             }
+            let through = app
+                .try_state::<Arc<Shared>>()
+                .is_some_and(|shared| shared.config.lock().unwrap().bool("mascot_balloon_click_through"));
             let over = match (*BUBBLE.lock().unwrap(), desktop::cursor_pos()) {
-                (Some((x, y, w, h)), Some((cx, cy))) => cx >= x && cx < x + w && cy >= y && cy < y + h,
+                (Some((x, y, w, h)), Some((cx, cy))) => !through && cx >= x && cx < x + w && cy >= y && cy < y + h,
                 _ => false,
             };
             if ignoring == over {
