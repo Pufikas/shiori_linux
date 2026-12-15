@@ -402,7 +402,56 @@ pub fn pull_preview(shared: &Arc<Shared>) -> Result<Value, String> {
     Ok(json!({ "items": items, "list": list.len(), "lengths": lengths.len(), "private_hidden": private_hidden }))
 }
 
-fn unignore(cfg: &mut crate::config::Config, id: &str) {
+pub const SHARED_LISTS: &str = "vndb_shared_lists";
+const SHARED_MAX: usize = 500;
+
+pub fn shared_labels(cfg: &crate::config::Config) -> Vec<i64> {
+    cfg.get(SHARED_LISTS)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|list| list["label"].as_i64())
+        .collect()
+}
+
+pub fn share_snapshot(cfg: &mut crate::config::Config, label: i64, name: Option<&str>, vns: Option<&[crate::vndb::VnResult]>) {
+    let mut lists: Vec<Value> = cfg.get(SHARED_LISTS).and_then(Value::as_array).cloned().unwrap_or_default();
+    let old = lists.iter().position(|list| list["label"].as_i64() == Some(label));
+    let Some(vns) = vns else {
+        if let Some(index) = old {
+            lists.remove(index);
+            let _ = cfg.update(Map::from_iter([(SHARED_LISTS.to_string(), json!(lists))]));
+        }
+        return;
+    };
+    let name: String = name
+        .map(str::to_string)
+        .or_else(|| old.and_then(|index| lists[index]["name"].as_str().map(str::to_string)))
+        .unwrap_or_default()
+        .chars()
+        .take(40)
+        .collect();
+    let items: Vec<Value> = vns
+        .iter()
+        .take(SHARED_MAX)
+        .map(|vn| {
+            json!({
+                "id": vn.id,
+                "t": vn.title.chars().take(80).collect::<String>(),
+                "cv": vn.image_url,
+                "x": !vn.public_safe,
+            })
+        })
+        .collect();
+    let entry = json!({ "label": label, "name": name, "vns": items });
+    match old {
+        Some(index) => lists[index] = entry,
+        None => lists.push(entry),
+    }
+    let _ = cfg.update(Map::from_iter([(SHARED_LISTS.to_string(), json!(lists))]));
+}
+
+pub fn unignore(cfg: &mut crate::config::Config, id: &str) {
     let Some(ignored) = cfg.get("vndb_import_ignored").and_then(Value::as_array).cloned() else { return };
     let kept: Vec<Value> = ignored.into_iter().filter(|value| value.as_str() != Some(id)).collect();
     let _ = cfg.update(Map::from_iter([("vndb_import_ignored".into(), json!(kept))]));

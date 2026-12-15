@@ -5,6 +5,7 @@ import { store, subscribe } from "../store.js";
 import { call, confirmButton, nameMatches, openDialog, setCover, toast } from "../ui.js";
 import { collectionById, collectionList, pickGames } from "../components/collections.js";
 import { t } from "../i18n.js";
+import { invoke } from "../tauri.js";
 
 const TEMPLATE = await template("lists");
 
@@ -14,6 +15,9 @@ const AUTO = [
   ["stalled", "On Hold"],
   ["dropped", "Dropped"],
 ];
+
+const VNDB_SKIP = [1, 2, 3, 4, 6];
+const VNDB_STALE_MS = 10 * 60 * 1000;
 
 const STARTERS = [
   ["Plan to Read", "VNs you want to read next."],
@@ -44,6 +48,7 @@ let games = [];
 let open = null;
 let sort = "manual";
 let dragged = "";
+let vndb = { at: 0, labels: [], covers: new Map(), token: "" };
 
 const part = (id) => $(`[data-id="${id}"]`, root);
 
@@ -108,16 +113,34 @@ function strip(list, coverKey, size) {
   return el("div", { class: `list-strip n${shown.length || 1}` }, ...slots);
 }
 
-function card({ name, description, list, cover, shared, onOpen, compact = false }) {
+function vndbStrip(vns) {
+  const shown = vns.slice(0, 3);
+  const slots = shown.length
+    ? shown.map((vn) => {
+        const box = el("div", { class: "cover" });
+        setCover(box, { url: vn.thumb_url || vn.image_url, nsfw: vn.nsfw, label: vn.title });
+        return box;
+      })
+    : [el("div", { class: "cover list-slot" })];
+  return el("div", { class: `list-strip n${shown.length || 1}` }, ...slots);
+}
+
+function card({ name, description, list, cover, shared, onOpen, compact = false, art = null, count = null, badge = null }) {
   const node = el(
     "div",
     { class: `list-card${compact ? " compact" : ""}`, role: "button", tabindex: "0" },
-    strip(list, cover, compact ? 3 : 5),
+    art || strip(list, cover, compact ? 3 : 5),
     el(
       "div",
       { class: "list-card-body" },
-      el("div", { class: "list-card-name" }, el("b", {}, name), shared ? el("span", { class: "list-public" }, "Public") : null),
-      el("span", { class: "muted small-text" }, countText(list.length)),
+      el(
+        "div",
+        { class: "list-card-name" },
+        el("b", {}, name),
+        shared ? el("span", { class: "list-public" }, "Public") : null,
+        badge,
+      ),
+      el("span", { class: "muted small-text" }, countText(count ?? list.length)),
       description && !compact ? el("p", { class: "list-card-desc muted small-text" }, description) : null,
     ),
   );
@@ -230,6 +253,84 @@ function renderOverview() {
       card({ name: t(name), list: statusMembers(status), onOpen: () => openList({ status }), compact: true }),
     ),
   );
+  renderVndb();
+}
+
+function renderVndb() {
+  const shown = vndb.token === (store.settings.vndb_token || "").trim() ? vndb.labels : [];
+  part("vndb-box").hidden = !shown.length;
+  part("vndb").replaceChildren(
+    ...shown.map((label) =>
+      card({
+        name: label.id < 10 ? t(label.label) : label.label,
+        list: [],
+        count: label.count,
+        art: vndbStrip(vndb.covers.get(label.id) || []),
+        badge: visibility(label),
+        onOpen: () => show("vndb-lists", { label: label.id, from: "lists" }),
+        compact: true,
+      }),
+    ),
+  );
+}
+
+function visibility(label) {
+  const button = el(
+    "button",
+    {
+      class: `list-public list-vis${label.shared ? " on" : ""}`,
+      title: label.shared ? t("Shown on your public profile. Click to make it private.") : t("Only you can see this list. Click to show it on your public profile."),
+    },
+    label.shared ? `🌐 ${t("Public")}` : `🔒 ${t("Private")}`,
+  );
+  button.onclick = async (event) => {
+    event.stopPropagation();
+    button.disabled = true;
+    const name = label.id < 10 ? t(label.label) : label.label;
+    try {
+      await call("share_vndb_list", { label: label.id, name: label.label, public: !label.shared });
+      label.shared = !label.shared;
+      toast(label.shared ? t("{name} is now on your public profile.", { name }) : t("{name} is private again.", { name }));
+    } catch {}
+    renderVndb();
+  };
+  return button;
+}
+
+async function loadVndb() {
+  const token = (store.settings.vndb_token || "").trim();
+  if (!token) {
+    vndb = { at: 0, labels: [], covers: new Map(), token: "" };
+    return;
+  }
+  if (vndb.token === token && Date.now() - vndb.at < VNDB_STALE_MS) {
+    return;
+  }
+  try {
+    const result = await invoke("get_vndb_labels");
+    const labels = (result.labels || []).filter(
+      (label) => !VNDB_SKIP.includes(label.id) && (label.count > 0 || label.id === 5),
+    );
+    vndb = { at: Date.now(), labels, covers: new Map(), token };
+    if (!open) {
+      renderVndb();
+    }
+    await Promise.all(
+      labels
+        .filter((label) => label.count > 0)
+        .slice(0, 8)
+        .map(async (label) => {
+          const { vns } = await invoke("get_vndb_list", { label: label.id });
+          vndb.covers.set(label.id, vns);
+        })
+        .map((job) => job.catch(() => {})),
+    );
+    if (!open) {
+      renderVndb();
+    }
+  } catch {
+    vndb = { at: Date.now(), labels: [], covers: new Map(), token };
+  }
 }
 
 function current() {
@@ -426,6 +527,7 @@ function openList(params) {
 async function load() {
   games = await call("get_library");
   render();
+  loadVndb();
 }
 
 function build(container) {

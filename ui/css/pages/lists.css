@@ -349,6 +349,22 @@
   font-weight: 600;
 }
 
+.list-vis {
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.list-vis:hover {
+  border-color: color-mix(in srgb, var(--text) 30%, transparent);
+  color: var(--text);
+}
+
+.list-vis.on {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  color: var(--accent);
+}
+
 .list-share {
   display: flex;
   align-items: flex-start;

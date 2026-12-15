@@ -286,6 +286,7 @@ fn main() {
             commands::library::get_wishlist,
             commands::library::get_vndb_labels,
             commands::library::get_vndb_list,
+            commands::library::share_vndb_list,
             commands::covers::search_vndb,
             commands::covers::get_vndb,
             commands::covers::release_covers,

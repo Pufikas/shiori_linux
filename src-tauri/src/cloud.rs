@@ -450,6 +450,7 @@ fn payload(shared: &Shared, fetch: Option<bool>) -> Value {
     let hide_vns = cfg.bool(HIDE_VNS);
     let titles = cfg.titles();
     let collections = crate::screenshots::collection_list(&cfg);
+    let vndb_lists = cfg.get(crate::vndb_list::SHARED_LISTS).cloned().unwrap_or(Value::Null);
     drop(cfg);
     let mut vns = Vec::new();
     let mut hidden_keys = Vec::new();
@@ -493,7 +494,8 @@ fn payload(shared: &Shared, fetch: Option<bool>) -> Value {
         let every: Vec<String> = games.iter().map(|(key, _)| short_key(key)).collect();
         return json!({ "public": true, "now": Value::Null, "vns": [], "hidden": every, "days": days, "lists": [] });
     }
-    let lists = public_lists(&collections, &keys, titles);
+    let mut lists = public_lists(&collections, &keys, titles);
+    lists.extend(shared_vndb_lists(&vndb_lists));
     json!({ "public": true, "now": now, "vns": vns, "hidden": hidden_keys, "days": days, "lists": lists })
 }
 
@@ -546,6 +548,39 @@ fn public_lists(
                 "v": vns,
                 "c": cover,
             }))
+        })
+        .collect()
+}
+
+fn shared_vndb_lists(lists: &Value) -> Vec<Value> {
+    lists
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|list| {
+            let label = list["label"].as_i64()?;
+            let name = list["name"].as_str().unwrap_or("").trim();
+            if name.is_empty() {
+                return None;
+            }
+            let mut ids = Vec::new();
+            let mut meta = Vec::new();
+            for vn in list["vns"].as_array().into_iter().flatten() {
+                let id = vn["id"].as_str().unwrap_or("");
+                if id.is_empty() || ids.iter().any(|known| known == id) {
+                    continue;
+                }
+                ids.push(id.to_string());
+                let mut item = Map::from_iter([("id".to_string(), json!(id)), ("t".to_string(), vn["t"].clone())]);
+                if let Some(path) = vn["cv"].as_str().and_then(vndb_cover) {
+                    item.insert("cv".into(), json!(path));
+                    if vn["x"].as_bool().unwrap_or(true) {
+                        item.insert("x".into(), json!(1));
+                    }
+                }
+                meta.push(Value::Object(item));
+            }
+            Some(json!({ "id": format!("l{label}"), "n": name, "d": "", "v": ids, "c": Value::Null, "m": meta, "src": "vndb" }))
         })
         .collect()
 }

@@ -674,7 +674,13 @@ pub async fn get_vndb_labels(shared: SharedState<'_>) -> Result<Value, String> {
     let shared = Arc::clone(&shared);
     blocking(move || {
         let (token, _) = token_and_library(&shared)?;
-        Ok(json!({ "labels": shared.vndb.labels(&token)? }))
+        let mut labels = shared.vndb.labels(&token)?;
+        let shared_ids = crate::vndb_list::shared_labels(&shared.config.lock().unwrap());
+        for label in &mut labels {
+            let on = label["id"].as_i64().is_some_and(|id| shared_ids.contains(&id));
+            label["shared"] = json!(on);
+        }
+        Ok(json!({ "labels": labels }))
     })
     .await
 }
@@ -685,7 +691,28 @@ pub async fn get_vndb_list(shared: SharedState<'_>, label: i64) -> Result<Value,
     blocking(move || {
         let (token, in_library) = token_and_library(&shared)?;
         let vns: Vec<VnResult> = shared.vndb.label_list(&token, label)?;
+        let mut cfg = shared.config.lock().unwrap();
+        if crate::vndb_list::shared_labels(&cfg).contains(&label) {
+            crate::vndb_list::share_snapshot(&mut cfg, label, None, Some(&vns));
+        }
+        drop(cfg);
         Ok(json!({ "vns": vns, "in_library": in_library }))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn share_vndb_list(shared: SharedState<'_>, label: i64, name: String, public: bool) -> Result<(), String> {
+    let shared = Arc::clone(&shared);
+    blocking(move || {
+        if public {
+            let (token, _) = token_and_library(&shared)?;
+            let vns: Vec<VnResult> = shared.vndb.label_list(&token, label)?;
+            crate::vndb_list::share_snapshot(&mut shared.config.lock().unwrap(), label, Some(name.trim()), Some(&vns));
+        } else {
+            crate::vndb_list::share_snapshot(&mut shared.config.lock().unwrap(), label, None, None);
+        }
+        Ok(())
     })
     .await
 }
