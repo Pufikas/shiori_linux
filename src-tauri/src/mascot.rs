@@ -1368,7 +1368,7 @@ fn say_at(
 fn speak(app: &AppHandle, shared: &Shared, label: &str, event: &str, said: Said, seconds: u64, force: bool) {
     LAST_SAID.store(now(), Ordering::SeqCst);
     crate::crash::note(format!("{label} says {event}"));
-    let (talks, volume) = {
+    let (talks, volume, in_order) = {
         let cfg = shared.config.lock().unwrap();
         (
             force || cfg.get("mascot_talk").and_then(Value::as_bool).unwrap_or(true),
@@ -1380,15 +1380,33 @@ fn speak(app: &AppHandle, shared: &Shared, label: &str, event: &str, said: Said,
                     .unwrap_or(100)
                     .min(100)
                 / 100,
+            cfg.str("mascot_line_order") == "order",
         )
     };
     let draw = said.index.unwrap_or_else(|| random(1 << 16));
+    let id = id_of(label);
+    let voices = media_dir(shared, id, Media::Voices).map(|dir| media_files(&dir.join(event), Media::Voices)).unwrap_or_default();
+    let sprites = media_dir(shared, id, Media::Sprites).map(|dir| media_files(&dir.join(event), Media::Sprites)).unwrap_or_default();
+    let choose = |count: usize, kind: &str| -> usize {
+        if force {
+            draw % count
+        } else if said.index.is_some() && said.count == count {
+            draw
+        } else {
+            next_line(&format!("{label}:{event}:{kind}"), count, in_order)
+        }
+    };
+    let voice_index = (!voices.is_empty()).then(|| choose(voices.len(), "voice"));
+    let sprite_index = (!sprites.is_empty()).then(|| match voice_index {
+        Some(index) if sprites.len() == voices.len() => index,
+        _ => choose(sprites.len(), "sprite"),
+    });
     if volume > 0 {
-        if let Some(file) = media_for(shared, id_of(label), Media::Voices, event, draw) {
+        if let Some(file) = voice_index.map(|index| voices[index].to_string_lossy().to_string()) {
             let _ = app.emit_to(label, "voice", json!({ "file": file, "volume": volume }));
         }
     }
-    if let Some(file) = media_for(shared, id_of(label), Media::Sprites, event, draw) {
+    if let Some(file) = sprite_index.map(|index| sprites[index].to_string_lossy().to_string()) {
         let effect = sprite_effect(shared, id_of(label));
         let (app, shared, label) = (app.clone(), Arc::clone(&app.state::<Arc<Shared>>()), label.to_string());
         std::thread::spawn(move || {
@@ -1435,7 +1453,7 @@ pub fn preview(app: &AppHandle, id: &str, event: &str, index: usize) -> Result<V
     let sprite = media_for(&shared, id, Media::Sprites, event, draw);
     let desktop = with_characters(|characters| characters.contains_key(&label)) && !tucked();
     if desktop {
-        speak(app, &shared, &label, event, Said { text: text.clone(), index: Some(draw) }, 6, true);
+        speak(app, &shared, &label, event, Said { text: text.clone(), index: Some(draw), count: list.len() }, 6, true);
     }
     Ok(json!({
         "index": index,
@@ -1450,10 +1468,11 @@ pub fn preview(app: &AppHandle, id: &str, event: &str, index: usize) -> Result<V
 struct Said {
     text: String,
     index: Option<usize>,
+    count: usize,
 }
 
 fn just(text: String) -> Said {
-    Said { text, index: None }
+    Said { text, index: None, count: 0 }
 }
 
 fn next_speaker(shared: &Shared, mut labels: Vec<String>) -> String {
@@ -1511,12 +1530,13 @@ fn pick(lines: &[String]) -> Said {
     Said {
         text: lines.get(index).cloned().unwrap_or_default(),
         index: (lines.len() > 1).then_some(index),
+        count: lines.len(),
     }
 }
 
 fn pick_with(lines: &[String], from: &str, to: &str) -> Said {
     let said = pick(lines);
-    Said { text: said.text.replace(from, to), index: said.index }
+    Said { text: said.text.replace(from, to), index: said.index, count: said.count }
 }
 
 fn now() -> u64 {
