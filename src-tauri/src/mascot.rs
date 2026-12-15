@@ -64,6 +64,8 @@ const SILENT_LIMIT: Duration = Duration::from_secs(90);
 const LOST_COOLDOWN: Duration = Duration::from_secs(300);
 static LOST_AT: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 static UNSEEN: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
+static STRIKES: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
+const MAX_STRIKES: u32 = 2;
 const QUIET_BEFORE_LOOKING: u64 = 40;
 
 const MIN_HEIGHT: u32 = 80;
@@ -1565,10 +1567,10 @@ fn needs_rebuild(app: &AppHandle) -> Option<(String, String)> {
             let _ = window.show();
         }
         bring_on_screen(&window);
-        if !tucked() && buried(&window) && lost_again(&label) {
+        if !tucked() && buried(&window) && !lifted(app, &window) && lost_again(&label) {
             return Some((label.clone(), format!("{label} slipped under the desktop")));
         }
-        if unseen_twice(app, &window, &label) && lost_again(&label) {
+        if unseen_twice(app, &window, &label) && strike(&label) && lost_again(&label) {
             return Some((label.clone(), format!("{label} is running but not drawn")));
         }
         let silent = seen.get(&label).map_or(SILENT_LIMIT, Instant::elapsed);
@@ -1595,6 +1597,54 @@ fn buried(window: &tauri::WebviewWindow) -> bool {
     crate::platform::window_handle(window).is_some_and(desktop::under_desktop)
 }
 
+fn lifted(app: &AppHandle, window: &tauri::WebviewWindow) -> bool {
+    let topmost = shared(app).config.lock().unwrap().bool("mascot_topmost");
+    if let Some(hwnd) = crate::platform::window_handle(window) {
+        desktop::lift(hwnd, topmost);
+    }
+    let back = !buried(window);
+    if back {
+        crate::crash::event(format!("{} was under the desktop, lifted it back", window.label()));
+    }
+    back
+}
+
+fn strike(label: &str) -> bool {
+    let mut strikes = STRIKES.lock().unwrap();
+    let count = strikes.get_or_insert_with(HashMap::new).entry(label.to_string()).or_insert(0);
+    if *count >= MAX_STRIKES {
+        return false;
+    }
+    *count += 1;
+    true
+}
+
+fn other_mascots(app: &AppHandle, label: &str) -> Vec<(i32, i32, i32, i32)> {
+    with_characters(|characters| characters.keys().filter(|other| *other != label).cloned().collect::<Vec<_>>())
+        .into_iter()
+        .filter_map(|other| {
+            let window = app.get_webview_window(&other)?;
+            if !window.is_visible().unwrap_or(false) {
+                return None;
+            }
+            let (pos, size) = (window.outer_position().ok()?, window.outer_size().ok()?);
+            Some((pos.x, pos.y, pos.x + size.width as i32, pos.y + size.height as i32))
+        })
+        .collect()
+}
+
+pub fn untucked(app: &AppHandle) {
+    let labels: Vec<String> = with_characters(|characters| characters.keys().cloned().collect());
+    for label in labels {
+        if let Some(window) = app.get_webview_window(&label) {
+            if buried(&window) && !lifted(app, &window) {
+                crate::crash::event(format!("rebuild mascot: {label} stayed under the desktop"));
+                force_rebuild(app, &label);
+            }
+        }
+    }
+}
+
 fn sample_points(alpha: &RgbaImage) -> Vec<(u32, u32, [u8; 3])> {
     let (width, height) = alpha.dimensions();
     let solid = |x: u32, y: u32| alpha.get_pixel(x, y).0[3] >= 250;
@@ -1614,13 +1664,22 @@ fn sample_points(alpha: &RgbaImage) -> Vec<(u32, u32, [u8; 3])> {
     points
 }
 
-fn drawn(window: &tauri::WebviewWindow, label: &str) -> Option<bool> {
+fn drawn(app: &AppHandle, window: &tauri::WebviewWindow, label: &str) -> Option<bool> {
     let points = with_characters(|characters| characters.get(label).map(|c| sample_points(&c.alpha)))?;
     let front = desktop::foreground_window();
-    if points.len() < 4 || front == 0 || desktop::is_fullscreen(front) {
+    if front == 0 || desktop::is_fullscreen(front) {
         return None;
     }
     let pos = window.outer_position().ok()?;
+    let others = other_mascots(app, label);
+    let covered = |x: u32, y: u32| {
+        let (x, y) = (pos.x + x as i32, pos.y + y as i32);
+        others.iter().any(|&(left, top, right, bottom)| x >= left && x < right && y >= top && y < bottom)
+    };
+    let points: Vec<(u32, u32, [u8; 3])> = points.into_iter().filter(|&(x, y, _)| !covered(x, y)).collect();
+    if points.len() < 4 {
+        return None;
+    }
     let spots: Vec<(i32, i32)> = points.iter().map(|&(x, y, _)| (pos.x + x as i32, pos.y + y as i32)).collect();
     let seen = desktop::screen_colors(&spots)?;
     let close = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 40);
@@ -1631,7 +1690,7 @@ fn drawn(window: &tauri::WebviewWindow, label: &str) -> Option<bool> {
 fn unseen_twice(app: &AppHandle, window: &tauri::WebviewWindow, label: &str) -> bool {
     let topmost = shared(app).config.lock().unwrap().bool("mascot_topmost");
     let quiet = now().saturating_sub(LAST_SAID.load(Ordering::SeqCst)) >= QUIET_BEFORE_LOOKING;
-    let verdict = if topmost && quiet && !tucked() { drawn(window, label) } else { None };
+    let verdict = if topmost && quiet && !tucked() { drawn(app, window, label) } else { None };
     let mut unseen = UNSEEN.lock().unwrap();
     let unseen = unseen.get_or_insert_with(HashMap::new);
     match verdict {
@@ -1642,6 +1701,9 @@ fn unseen_twice(app: &AppHandle, window: &tauri::WebviewWindow, label: &str) -> 
         }
         Some(true) => {
             unseen.remove(label);
+            if let Some(strikes) = STRIKES.lock().unwrap().as_mut() {
+                strikes.remove(label);
+            }
             false
         }
         None => false,
@@ -1725,6 +1787,8 @@ pub fn start_tuck_watch(app: &AppHandle) {
         crate::crash::note(if tuck { "mascots tucked away" } else { "mascots back" });
         if tuck {
             ui_windows::hide_balloon(&app);
+        } else {
+            untucked(&app);
         }
         let labels: Vec<String> = with_characters(|characters| characters.keys().cloned().collect());
         for label in labels {

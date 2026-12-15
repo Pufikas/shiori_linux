@@ -253,6 +253,10 @@ pub fn ensure_topmost(h: isize) -> bool {
     true
 }
 
+pub fn lift(h: isize, topmost: bool) {
+    put_after(HWND(h as *mut c_void), if topmost { HWND_TOPMOST } else { HWND_TOP });
+}
+
 pub fn stack_above(h: isize, under: isize) {
     let (window, under) = (HWND(h as *mut c_void), HWND(under as *mut c_void));
     if is_topmost(under) {
