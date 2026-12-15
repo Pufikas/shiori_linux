@@ -325,11 +325,12 @@ impl Pipe {
         let expected = (active.started.elapsed().as_secs_f64() * f64::from(SAMPLE_RATE)) as u64;
         let have = fresh.len() / BLOCK;
         let behind = expected.saturating_sub(active.audio_sent + have as u64);
+        let ahead = (active.audio_sent + have as u64).saturating_sub(expected + u64::from(SAMPLE_RATE) / 20).min(have as u64);
         let mut chunk = Vec::new();
-        if behind > u64::from(SAMPLE_RATE) / 10 {
+        if behind > u64::from(SAMPLE_RATE) / 50 {
             chunk.resize(behind as usize * BLOCK, 0);
         }
-        chunk.extend_from_slice(&fresh[..have * BLOCK]);
+        chunk.extend_from_slice(&fresh[ahead as usize * BLOCK..have * BLOCK]);
         if !chunk.is_empty() {
             active.encoder.send_audio_buffer(&chunk, 0).map_err(|e| e.to_string())?;
             active.audio_sent += (chunk.len() / BLOCK) as u64;

@@ -384,17 +384,19 @@ fn pump(pipe: AudioPipe, chunks: Receiver<Vec<u8>>, watch: Arc<Watch>, connected
         let expected = (start.elapsed().as_secs_f64() * SAMPLE_RATE as f64) as u64;
         let have = chunk.as_ref().map_or(0, |chunk| (chunk.len() / BLOCK) as u64);
         let behind = expected.saturating_sub(written + have);
-        if behind > SAMPLE_RATE / 10 {
+        if behind > SAMPLE_RATE / 50 {
             if !pipe.write(&vec![0; behind as usize * BLOCK]) {
                 break;
             }
             written += behind;
         }
+        let ahead = (written + have).saturating_sub(expected + SAMPLE_RATE / 20).min(have);
         if let Some(chunk) = chunk {
-            if !chunk.is_empty() && !pipe.write(&chunk[..have as usize * BLOCK]) {
+            let kept = &chunk[ahead as usize * BLOCK..have as usize * BLOCK];
+            if !kept.is_empty() && !pipe.write(kept) {
                 break;
             }
-            written += have;
+            written += have - ahead;
         }
     }
 }
@@ -452,7 +454,7 @@ impl Capture {
                 command.args(["-movflags", "+faststart"]).arg(path);
             }
             Target::Segments { folder, keep } => {
-                command.args(["-f", "segment", "-segment_format", "mpegts", "-reset_timestamps", "1"]);
+                command.args(["-f", "segment", "-segment_format", "mpegts"]);
                 command.args(["-segment_time", &SEGMENT_SECONDS.to_string(), "-segment_wrap", &wrap(*keep).to_string()]);
                 command.arg(folder.join("piece%03d.ts"));
             }
@@ -569,11 +571,9 @@ fn newest_pieces(folder: &Path, keep: u64) -> Vec<PathBuf> {
     pieces.into_iter().skip(skip).map(|(_, path)| path).collect()
 }
 
-fn join_list(pieces: &[PathBuf]) -> String {
-    pieces
-        .iter()
-        .map(|path| format!("file '{}'\n", path.to_string_lossy().replace('\\', "/").replace('\'', "'\\''")))
-        .collect()
+fn join_input(pieces: &[PathBuf]) -> String {
+    let paths: Vec<String> = pieces.iter().map(|path| path.to_string_lossy().replace('\\', "/")).collect();
+    format!("concat:{}", paths.join("|"))
 }
 
 pub fn save_replay(exe: &Path, folder: &Path, keep: u64, work: &Path, output: &Path) -> Result<u64, String> {
@@ -582,18 +582,13 @@ pub fn save_replay(exe: &Path, folder: &Path, keep: u64, work: &Path, output: &P
         return Err("Nothing was recorded yet.".into());
     }
     fs::create_dir_all(work).map_err(|e| e.to_string())?;
-    let list = work.join("join.txt");
-    fs::write(&list, join_list(&pieces)).map_err(|e| e.to_string())?;
+    let input = join_input(&pieces);
     let joined = work.join("joined.mp4");
     run(
         exe,
         &[
-            "-f".as_ref(),
-            "concat".as_ref(),
-            "-safe".as_ref(),
-            "0".as_ref(),
             "-i".as_ref(),
-            list.as_os_str(),
+            input.as_ref(),
             "-c".as_ref(),
             "copy".as_ref(),
             "-bsf:a".as_ref(),
@@ -611,6 +606,8 @@ pub fn save_replay(exe: &Path, folder: &Path, keep: u64, work: &Path, output: &P
             joined.as_os_str(),
             "-c".as_ref(),
             "copy".as_ref(),
+            "-avoid_negative_ts".as_ref(),
+            "make_zero".as_ref(),
             "-movflags".as_ref(),
             "+faststart".as_ref(),
             output.as_os_str(),
@@ -671,9 +668,9 @@ mod tests {
     }
 
     #[test]
-    fn the_join_list_quotes_paths() {
-        let list = join_list(&[PathBuf::from(r"C:\data\it's\piece001.ts")]);
-        assert_eq!(list, "file 'C:/data/it'\\''s/piece001.ts'\n");
+    fn the_pieces_are_joined_as_one_stream() {
+        let input = join_input(&[PathBuf::from(r"C:\data\it's\piece001.ts"), PathBuf::from(r"C:\data\piece002.ts")]);
+        assert_eq!(input, "concat:C:/data/it's/piece001.ts|C:/data/piece002.ts");
     }
 
     #[test]
