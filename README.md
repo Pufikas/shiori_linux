@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/lennmoe/shiori/releases"><img src="https://img.shields.io/github/downloads/lennmoe/shiori/total?color=3BA55D" alt="Release downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 and 11">
-  <img src="image/languages.svg" alt="11 languages">
+  <img src="image/languages.svg" alt="14 languages">
 </p>
 
 <p align="center">
@@ -77,7 +77,7 @@ The app updates itself. Full guide: [Install](https://shioridocs.vercel.app/inst
 | **VNDB** | List sync · Load from VNDB · random pick from your wishlist · recommendations from the VNs you liked |
 | **Capture** | Screenshots and clips of the game window · instant replay · editor: crop, blur, captions, GIF, WebP, MP3 · size limit for Discord |
 | **Online** | Cloud backup · public profile and feed on [shiori.maia.moe](https://shiori.maia.moe) · VN Wrapped |
-| **Make it yours** | 16 themes or your own colors · background image · desktop mascots · 11 languages |
+| **Make it yours** | 16 themes or your own colors · background image · desktop mascots · 14 languages |
 
 <details>
 <summary><b>More screenshots</b></summary>
@@ -135,7 +135,7 @@ More in [Run from source](https://shioridocs.vercel.app/from-source/).
 
 ## Translations
 
-Shiori speaks 11 languages, thanks to:
+Shiori speaks 14 languages, thanks to:
 
 | Language | Translated by |
 |---|---|
@@ -147,6 +147,9 @@ Shiori speaks 11 languages, thanks to:
 | <img src="ui/assets/flags/ES.png" width="20" alt=""> **Español** Spanish | [Mayzkl](https://github.com/Mayzkl) |
 | <img src="ui/assets/flags/VN.png" width="20" alt=""> **Tiếng Việt** Vietnamese | [kinne-luu](https://github.com/kinne-luu) |
 | <img src="ui/assets/flags/KR.png" width="20" alt=""> **한국어** Korean | [Fleta](https://github.com/Fleta) |
+| <img src="ui/assets/flags/ID.png" width="20" alt=""> **Bahasa Indonesia** Indonesian | [Raniiiiiiiii](https://github.com/Raniiiiiiiii) |
+| <img src="ui/assets/flags/DE.png" width="20" alt=""> **Deutsch** German | [SnowSoldier03](https://github.com/SnowSoldier03) |
+| <img src="ui/assets/flags/TR.png" width="20" alt=""> **Türkçe** Turkish | [ntrop6](https://github.com/ntrop6) |
 | <img src="ui/assets/flags/TW.png" width="20" alt=""> **繁體中文** Traditional Chinese | [peter910820](https://github.com/peter910820) |
 | <img src="ui/assets/flags/HK.png" width="20" alt=""> **繁體中文（香港）** Traditional Chinese (Hong Kong) | [PoloTheFirst](https://github.com/PoloTheFirst) |
 | <img src="ui/assets/flags/CN.png" width="20" alt=""> **简体中文** Simplified Chinese | [PoloTheFirst](https://github.com/PoloTheFirst) |
