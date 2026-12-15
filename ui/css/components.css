@@ -1081,6 +1081,15 @@ button.chip:hover,
   opacity: 1;
 }
 
+.pull-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--text);
+}
+
 .pull-intro {
   margin-bottom: 12px;
 }

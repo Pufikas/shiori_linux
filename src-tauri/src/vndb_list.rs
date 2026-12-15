@@ -398,7 +398,8 @@ pub fn pull_preview(shared: &Arc<Shared>) -> Result<Value, String> {
         kept.push(item);
     }
     *PULLED.lock().unwrap() = kept;
-    Ok(json!({ "items": items, "list": list.len(), "lengths": lengths.len() }))
+    let private_hidden = !shared.vndb.reads_private(&token).unwrap_or(true);
+    Ok(json!({ "items": items, "list": list.len(), "lengths": lengths.len(), "private_hidden": private_hidden }))
 }
 
 fn unignore(cfg: &mut crate::config::Config, id: &str) {

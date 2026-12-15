@@ -667,6 +667,11 @@ impl Vndb {
         Ok(user)
     }
 
+    pub fn reads_private(&self, token: &str) -> Result<bool, String> {
+        let user = self.token_user(token)?;
+        Ok(user["permissions"].as_array().is_some_and(|perms| perms.iter().any(|p| p == "listread")))
+    }
+
     pub fn list_user(&self, token: &str) -> Result<Value, String> {
         let user = self.token_user(token)?;
         let can_write = user["permissions"]

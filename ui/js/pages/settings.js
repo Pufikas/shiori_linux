@@ -418,14 +418,18 @@ function coversSection() {
   ];
 }
 
+const PRIVATE_WARNING =
+  "This token can't see the private VNs on your list. Make a new one with “Access to my list (including private items)” ticked.";
+
 function vndbSection() {
   const token = textField("vndb_token", { type: "password" });
   const test = async (value) => {
     if (!value) {
       throw "Paste a token first.";
     }
-    const name = await invoke("check_vndb_token", { token: value });
-    return t("Connected as {name}.", { name });
+    const { name, private: seesPrivate } = await invoke("check_vndb_token", { token: value });
+    const connected = t("Connected as {name}.", { name });
+    return seesPrivate ? connected : `${connected} ${t(PRIVATE_WARNING)}`;
   };
 
   return [

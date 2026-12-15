@@ -193,11 +193,12 @@ pub async fn test_discord(client_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn check_vndb_token(shared: SharedState<'_>, token: String) -> Result<String, String> {
+pub async fn check_vndb_token(shared: SharedState<'_>, token: String) -> Result<Value, String> {
     let shared = Arc::clone(&shared);
     blocking(move || {
         let user = shared.vndb.list_user(token.trim())?;
-        Ok(user["username"].as_str().unwrap_or("").to_string())
+        let private = shared.vndb.reads_private(token.trim())?;
+        Ok(json!({ "name": user["username"].as_str().unwrap_or(""), "private": private }))
     })
     .await
 }
