@@ -256,6 +256,11 @@ input[type="color"] {
   color: var(--muted);
 }
 
+.status.gone {
+  color: var(--subtle);
+  font-weight: 600;
+}
+
 .seg {
   display: inline-flex;
   background: var(--surface-alt);

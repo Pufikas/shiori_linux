@@ -268,6 +268,7 @@ fn main() {
             commands::library::set_game_dates,
             commands::library::set_playtime,
             commands::library::remove_game,
+            commands::library::add_vn,
             commands::library::confirm_match,
             commands::library::fill_release_dates,
             commands::library::fill_original_titles,

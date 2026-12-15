@@ -902,6 +902,7 @@ impl Config {
         let sessions = entry.get("sessions").and_then(Value::as_i64).unwrap_or(0);
         entry.insert("sessions".into(), json!(sessions + 1));
         entry.insert("last_played".into(), json!(now()));
+        entry.remove("archived");
         self.save_game(key);
     }
 

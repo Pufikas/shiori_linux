@@ -115,6 +115,9 @@ pub fn get_library(shared: SharedState) -> Vec<Value> {
                 "started_at": entry.get("started_at").and_then(Value::as_i64).unwrap_or(0),
                 "nsfw": entry.get("cover_nsfw").and_then(Value::as_bool).unwrap_or(false),
                 "has_path": !launcher::launch_exe(&entry).is_empty(),
+                "installed": std::path::Path::new(&launcher::launch_exe(&entry)).is_file(),
+                "by_hand": entry.get("added_by_hand").and_then(Value::as_bool).unwrap_or(false),
+                "archived": entry.get("archived").and_then(Value::as_bool).unwrap_or(false),
                 "from_vndb": entry.get("vndb_list_only").and_then(Value::as_bool).unwrap_or(false)
                     && launcher::launch_exe(&entry).is_empty(),
                 "released": library_release_date(&entry, &vn_id),
@@ -333,8 +336,9 @@ pub fn update_game(
     key: String,
     fields: Map<String, Value>,
 ) -> Result<(), String> {
-    const EDITABLE: [&str; 8] = [
+    const EDITABLE: [&str; 9] = [
         "status",
+        "archived",
         "privacy",
         "site",
         "title",
@@ -350,6 +354,9 @@ pub fn update_game(
         }
         if field == "status" && !(value == "" || STATUSES.iter().any(|s| value == *s)) {
             return Err(format!("unknown status {value}"));
+        }
+        if field == "archived" && !value.is_boolean() {
+            return Err("archived must be true or false".into());
         }
         if field == "site" && !(value == "shown" || value == "hidden") {
             return Err(format!("unknown site setting {value}"));
@@ -474,6 +481,64 @@ fn forget_game(shared: &Shared, key: &str, with_files: bool) -> Result<usize, St
         .count();
     changed(shared, key);
     Ok(removed)
+}
+
+#[tauri::command(async)]
+pub fn add_vn(
+    shared: SharedState,
+    vn_id: String,
+    title: String,
+    image_url: String,
+    nsfw: bool,
+    status: String,
+) -> Result<String, String> {
+    let digits = vn_id.strip_prefix('v').unwrap_or("");
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("that isn't a VNDB id".into());
+    }
+    if !(status.is_empty() || STATUSES.iter().any(|s| status == *s)) {
+        return Err(format!("unknown status {status}"));
+    }
+    let key = format!("{}{}", vndb_list::IMPORTED_PREFIX, vn_id);
+    {
+        let mut cfg = shared.config.lock().unwrap();
+        let shown = in_library(&cfg);
+        let owned = cfg
+            .all_games()
+            .iter()
+            .find(|(key, entry)| shown(key, entry) && [text(entry, "vndb_id"), text(entry, "matched_vndb_id")].contains(&vn_id))
+            .map(|(key, _)| key.clone());
+        if let Some(owned) = owned {
+            return Ok(owned);
+        }
+        let mut entry = Map::from_iter([
+            ("title".into(), json!(title.chars().take(300).collect::<String>())),
+            ("vndb_id".into(), json!(vn_id)),
+            ("match_checked".into(), json!(true)),
+            ("status".into(), json!(status)),
+            ("cover_nsfw".into(), json!(nsfw)),
+            ("vndb_list_only".into(), json!(true)),
+            ("added_by_hand".into(), json!(true)),
+        ]);
+        if status == "finished" {
+            entry.insert("finished_at".into(), json!(chrono::Utc::now().timestamp()));
+        }
+        cfg.set_game(&key, entry);
+        vndb_list::unignore(&mut cfg, &vn_id);
+    }
+    if !status.is_empty() {
+        vndb_list::sync_status(&shared, &key, &vn_id, &status, true);
+    }
+    changed(&shared, &key);
+    if image_url.starts_with("https://") {
+        let shared = Arc::clone(&shared);
+        let key = key.clone();
+        std::thread::spawn(move || {
+            shared.vndb.cover_path(&vn_id, &image_url);
+            changed(&shared, &key);
+        });
+    }
+    Ok(key)
 }
 
 #[tauri::command(async)]

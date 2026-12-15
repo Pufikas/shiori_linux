@@ -11,7 +11,7 @@ import {
 } from "../format.js";
 import { register, show } from "../router.js";
 import { store, subscribe } from "../store.js";
-import { call, confirmButton, nameMatches, segmented, setCover, toast } from "../ui.js";
+import { call, confirmButton, nameMatches, openDialog, segmented, setCover, toast } from "../ui.js";
 import { playGame } from "../components/play.js";
 import { drawHeatmap } from "../components/heatmap.js";
 import { chooseFolder, collectionById, collectionList, newCollection, askName, pickGames } from "../components/collections.js";
@@ -48,6 +48,7 @@ let root;
 let games = [];
 let datesInFlight = false;
 let datesFailed = false;
+let archiveOpen = false;
 
 const part = (id) => $(`[data-id="${id}"]`, root);
 
@@ -58,6 +59,7 @@ function build(container) {
   part("filter").oninput = render;
   part("status").onchange = render;
   part("wishlist").onclick = () => show("vndb-lists");
+  part("add-vn").onclick = addVn;
   part("reverse").onclick = () => {
     store.settings.library_sort_reverse = !store.settings.library_sort_reverse;
     render();
@@ -193,6 +195,7 @@ function activeCollection() {
 }
 
 function pickCollection(id) {
+  archiveOpen = false;
   store.settings.library_collection = id;
   render();
   call("update_settings", { changes: { library_collection: id } });
@@ -200,12 +203,17 @@ function pickCollection(id) {
 
 const inCollection = (collection) => (game) => !collection || (game.collections || []).includes(collection.id);
 
-function renderCollections(active) {
+function openArchive() {
+  archiveOpen = true;
+  render();
+}
+
+function renderCollections(active, kept, archived) {
   const list = collectionList();
   const chip = (id, label, count) => {
     const button = el(
       "button",
-      { class: `chip coll-chip${(active?.id || "") === id ? " accent" : ""}` },
+      { class: `chip coll-chip${!archiveOpen && (active?.id || "") === id ? " accent" : ""}` },
       label,
       el("span", { class: "coll-count" }, String(count)),
     );
@@ -219,12 +227,20 @@ function renderCollections(active) {
       pickCollection(id);
     }
   };
-  part("collections").replaceChildren(
-    chip("", t("All games"), games.length),
-    ...list.map((c) => chip(c.id, c.name, games.filter(inCollection(c)).length)),
-    add,
+  const archive = el(
+    "button",
+    { class: `chip coll-chip coll-archive${archiveOpen ? " accent" : ""}`, title: "Games you put away: their time stays on your profile" },
+    "Archived",
+    el("span", { class: "coll-count" }, String(archived.length)),
   );
-  renderCollectionInfo(active, list);
+  archive.onclick = openArchive;
+  part("collections").replaceChildren(
+    chip("", t("All games"), kept.length),
+    ...list.map((c) => chip(c.id, c.name, kept.filter(inCollection(c)).length)),
+    add,
+    (archived.length || archiveOpen) && archive,
+  );
+  renderCollectionInfo(archiveOpen ? null : active, list);
 }
 
 function renderCollectionInfo(active, list) {
@@ -325,8 +341,13 @@ function render() {
   }
 
   const active = activeCollection();
-  renderCollections(active);
-  const pool = games.filter(inCollection(active));
+  const kept = games.filter((game) => !game.archived);
+  const archived = games.filter((game) => game.archived);
+  if (archiveOpen && !archived.length) {
+    archiveOpen = false;
+  }
+  renderCollections(active, kept, archived);
+  const pool = archiveOpen ? archived : kept.filter(inCollection(active));
 
   const filter = part("filter").value.trim().toLowerCase();
   const status = part("status").value;
@@ -350,7 +371,9 @@ function render() {
   ].join("  ·  ");
 
   if (!shown.length) {
-    const message = active && !pool.length
+    const message = archiveOpen
+      ? t("Nothing matches.")
+      : active && !pool.length
       ? t("Nothing in {name} yet. Use “Add or remove games”, or add a game from its page.", { name: active.name })
       : games.length
         ? t("Nothing matches.")
@@ -389,9 +412,129 @@ function nowBadge(game) {
 }
 
 function readText(game) {
-  return game.from_vndb && !game.playtime
-    ? t("From your VNDB list")
-    : t("{time} read", { time: formatPlaytime(game.playtime) });
+  if (game.playtime || !game.from_vndb) {
+    return t("{time} read", { time: formatPlaytime(game.playtime) });
+  }
+  return game.by_hand ? t("Added by you") : t("From your VNDB list");
+}
+
+async function addVn() {
+  let status = "finished";
+  const seg = el(
+    "div",
+    { class: "seg" },
+    ...SHELVES.map(([value, label]) => el("button", { "data-v": value }, label)),
+  );
+  const pickStatus = (value) => {
+    status = value;
+    segmented(seg, status, pickStatus);
+  };
+  pickStatus(status);
+
+  const query = el("input", { type: "search", class: "wide", placeholder: "Title or VNDB id (v1234)…" });
+  const note = el("div", { class: "muted small-text" });
+  const results = el("div", { class: "add-vn-results" });
+
+  const add = async (vn, button) => {
+    button.disabled = true;
+    try {
+      const key = await call("add_vn", {
+        vnId: vn.id,
+        title: vn.title,
+        imageUrl: vn.image_url || "",
+        nsfw: !!vn.nsfw,
+        status,
+      });
+      const already = games.some((game) => game.key === key);
+      button.textContent = t(already ? "Already in your library" : "Added ✓");
+    } catch {
+      button.disabled = false;
+    }
+  };
+
+  const resultRow = (vn) => {
+    const picture = el("div", { class: "cover tiny" });
+    setCover(picture, { url: vn.image_url, nsfw: vn.nsfw, label: vn.title });
+    const owned = games.some((game) => game.vndb_id === vn.id && !game.archived);
+    const button = el("button", { class: "btn small" }, owned ? "Already in your library" : "Add");
+    button.disabled = owned;
+    button.onclick = () => add(vn, button);
+    return el(
+      "div",
+      { class: "add-vn-row" },
+      picture,
+      el(
+        "div",
+        { class: "info" },
+        el("div", { class: "name" }, vn.year ? `${vn.title}  (${vn.year})` : vn.title),
+        vn.alt_title && el("div", { class: "muted small-text" }, vn.alt_title),
+      ),
+      button,
+    );
+  };
+
+  let asked = 0;
+  const search = async () => {
+    const text = query.value.trim();
+    if (!text) {
+      return;
+    }
+    const mine = ++asked;
+    note.textContent = t("Searching…");
+    let found;
+    try {
+      found = /^v\d+$/i.test(text)
+        ? [await call("get_vndb", { vnId: text.toLowerCase() })]
+        : await call("search_vndb", { query: text });
+    } catch {
+      found = null;
+    }
+    if (mine !== asked) {
+      return;
+    }
+    if (!found) {
+      note.textContent = t("Search failed.");
+      return;
+    }
+    note.textContent = found.length ? "" : t("No results — try the original (Japanese) or a shorter title.");
+    results.replaceChildren(...found.map(resultRow));
+  };
+  let typing = 0;
+  query.oninput = () => {
+    clearTimeout(typing);
+    const text = query.value.trim();
+    if (text.length < 2) {
+      asked++;
+      note.textContent = "";
+      results.replaceChildren();
+      return;
+    }
+    typing = setTimeout(search, 350);
+  };
+  query.onkeydown = (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      clearTimeout(typing);
+      search();
+    }
+  };
+
+  await openDialog({
+    title: "Add a VN",
+    wide: true,
+    body: el(
+      "div",
+      { class: "add-vn" },
+      el("p", { class: "muted" }, "For VNs you read before Shiori, or that aren't on this PC anymore. If you start the game later, its time joins this entry."),
+      el("div", { class: "field-label" }, "Status"),
+      seg,
+      el("div", { class: "row add-vn-search" }, query, el("button", { class: "btn", onclick: search }, "Search")),
+      note,
+      results,
+    ),
+    actions: [{ label: "Close", kind: "secondary", value: null }],
+    onOpen: () => query.focus(),
+  });
 }
 
 function statusChip(game) {
@@ -400,6 +543,41 @@ function statusChip(game) {
   }
   const label = SHELVES.find(([status]) => status === game.status)?.[1] || capitalize(game.status);
   return el("span", { class: `status ${game.status}` }, label);
+}
+
+function notInstalled(game) {
+  return game.has_path && !game.installed && el("span", { class: "status gone", title: t("The game isn't on this PC anymore") }, t("Not installed"));
+}
+
+function archiveButtons(game) {
+  if (!game.archived) {
+    const archive = el("button", { class: "btn secondary small", title: "Hide it from your library. Its time stays on your profile." }, "Archive");
+    archive.onclick = (event) => {
+      event.stopPropagation();
+      setArchived(game, true);
+    };
+    return [archive];
+  }
+  const restore = el("button", { class: "btn secondary small" }, "Restore");
+  restore.onclick = (event) => {
+    event.stopPropagation();
+    setArchived(game, false);
+  };
+  const remove = el("button", { class: "btn danger small" });
+  confirmButton(remove, "Remove", async () => {
+    await call("remove_game", { key: game.key });
+    toast(t("{name} was removed (its screenshots are kept)", { name: game.name }));
+  });
+  return [restore, remove];
+}
+
+async function setArchived(game, on) {
+  await call("update_game", { key: game.key, fields: { archived: on } });
+  toast(
+    on
+      ? t("{name} was archived. Its time stays on your profile.", { name: game.name })
+      : t("{name} is back in your library", { name: game.name }),
+  );
 }
 
 function playButton(game, label = "▶  Play", kind = "") {
@@ -418,6 +596,7 @@ function row(game, most) {
     { class: "meta" },
     nowBadge(game),
     statusChip(game),
+    notInstalled(game),
     el("span", {}, readText(game)),
     game.last_played > 0 && el("span", {}, `·  ${lastPlayed(game.last_played)}`),
     game.vndb_id && el("span", {}, `·  ${game.vndb_id}`),
@@ -429,18 +608,12 @@ function row(game, most) {
     el("i", { style: { width: `${(game.playtime / most) * 100}%` } }),
   );
 
-  const remove = el("button", { class: "btn danger small" });
-  confirmButton(remove, "Remove", async () => {
-    await call("remove_game", { key: game.key });
-    toast(t("{name} was removed (its screenshots are kept)", { name: game.name }));
-  });
-
   return el(
     "div",
     { class: `card lib-row${isPlaying(game) ? " now-playing" : ""}`, ...opener(game) },
     coverOf(game, "small"),
     el("div", { class: "info" }, el("div", { class: "name" }, game.name), meta, bar),
-    el("div", { class: "actions" }, playButton(game), remove),
+    el("div", { class: "actions" }, playButton(game), ...archiveButtons(game)),
   );
 }
 
