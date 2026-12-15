@@ -506,6 +506,7 @@ struct ClipSettings {
     level: u8,
     max: u64,
     replay: u64,
+    hd: bool,
 }
 
 fn settings_of(shared: &Shared) -> ClipSettings {
@@ -522,6 +523,7 @@ fn settings_of(shared: &Shared) -> ClipSettings {
             seconds => seconds.clamp(10, 3600),
         },
         replay: replay_length(&cfg),
+        hd: cfg.get("clip_hd").and_then(Value::as_bool).unwrap_or(true),
     }
 }
 
@@ -535,7 +537,7 @@ fn open_session(shared: &Shared, target: Target, clip: &ClipSettings) -> Result<
     }
     let view = crate::desktop::content_window(snap.hwnd);
     let id = SESSIONS.fetch_add(1, Ordering::SeqCst) + 1;
-    let hd = recorder::exe(shared).and_then(|exe| match open_hd(shared, &exe, view, id, &target, clip) {
+    let hd = recorder::exe(shared).filter(|_| clip.hd).and_then(|exe| match open_hd(shared, &exe, view, id, &target, clip) {
         Ok(engine) => {
             HD_FAILED.store(false, Ordering::SeqCst);
             Some(engine)
@@ -845,7 +847,8 @@ fn replay_tick(shared: &Arc<Shared>) {
             || r.session.audio != clip.audio
             || (r.session.quality - clip.quality).abs() > f64::EPSILON
             || (r.session.legacy().is_none() && r.keep != clip.replay)
-            || (r.session.legacy().is_some() && !HD_FAILED.load(Ordering::SeqCst) && recorder::exe(shared).is_some())
+            || (r.session.legacy().is_none() && !clip.hd)
+            || (r.session.legacy().is_some() && clip.hd && !HD_FAILED.load(Ordering::SeqCst) && recorder::exe(shared).is_some())
     });
     if stale {
         if let Some(old) = replay.take() {

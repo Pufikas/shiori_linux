@@ -706,6 +706,12 @@ function recorderSection() {
       };
       body.replaceChildren(
         el("div", { class: "recorder-row" }, hint("Installed. Clips are filmed by your graphics card."), remove),
+        toggle(
+          "Film clips with it",
+          store.settings.clip_hd !== false,
+          (on) => save({ clip_hd: on }),
+          "Turn it off if clips don't work, for example on a laptop without a graphics card. The basic recorder films them instead, and editing clips keeps working.",
+        ),
       );
       return;
     }

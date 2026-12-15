@@ -32,6 +32,7 @@ const SAMPLE_RATE: u64 = 48_000;
 const BLOCK: usize = 4;
 const SEGMENT_SECONDS: u64 = 10;
 const START_TIMEOUT: Duration = Duration::from_secs(10);
+const SETTLE_TIME: Duration = Duration::from_millis(1500);
 const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 const LOG_LINES: usize = 40;
 
@@ -412,12 +413,20 @@ pub struct Capture {
 
 impl Capture {
     pub fn start(options: &Options) -> Result<Capture, String> {
+        let proven = WORKING.lock().unwrap().is_some();
         let first = WORKING.lock().unwrap().unwrap_or(0);
         let order = std::iter::once(first).chain((0..CANDIDATES.len()).filter(move |&index| index != first));
         let mut last = String::from("no encoder worked");
         for index in order {
             let candidate = &CANDIDATES[index];
-            match Self::launch(options, candidate) {
+            let launched = Self::launch(options, candidate).and_then(|capture| {
+                if proven || capture.watch.wait_for(Phase::Ended, SETTLE_TIME) != Phase::Ended {
+                    Ok(capture)
+                } else {
+                    Err(format!("stopped right after starting ({})", capture.watch.tail()))
+                }
+            });
+            match launched {
                 Ok(capture) => {
                     *WORKING.lock().unwrap() = Some(index);
                     return Ok(capture);

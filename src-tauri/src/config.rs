@@ -145,6 +145,7 @@ fn defaults() -> Map<String, Value> {
         "screenshot_volume": 30,
         "screenshot_clipboard": true,
         "clip_enabled": true,
+        "clip_hd": true,
         "clip_key_enabled": true,
         "clip_hotkey": "Alt+R",
         "clip_max_seconds": 60,
