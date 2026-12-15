@@ -6,6 +6,8 @@ import { call, confirmButton, openDialog, toast, toggle } from "../ui.js";
 import { t } from "../i18n.js";
 import { hotkeyInput } from "../components/hotkey-input.js";
 import { discordButton } from "../components/discord-button.js";
+import { githubButton } from "../components/github-button.js";
+import { MASCOT_MAKER } from "../links.js";
 import {
   applyBalloon,
   BALLOON_DEFAULT,
@@ -82,6 +84,7 @@ function build(container) {
   part("add").onclick = addMascot;
   part("new-folder").onclick = newFolder;
   part("discord-slot").append(discordButton({ label: "Share on Discord" }));
+  part("maker-slot").append(githubButton({ label: "Make your mascot easily", url: MASCOT_MAKER }));
   subscribe("settings", () => root.classList.contains("active") && load());
 }
 

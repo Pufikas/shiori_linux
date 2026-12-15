@@ -158,6 +158,22 @@
   flex: 1 1 320px;
 }
 
+.mascot-maker + .mascot-community {
+  margin-top: 12px;
+}
+
+.btn.github-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #24292f;
+  color: #ffffff;
+}
+
+.btn.github-btn:hover {
+  background: #3a4048;
+}
+
 .mascot-options {
   margin-top: 18px;
 }

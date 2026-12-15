@@ -1,6 +1,8 @@
 export const REPO = "https://github.com/lennmoe/shiori";
 export const RELEASES_PAGE = `${REPO}/releases`;
 
+export const MASCOT_MAKER = "https://github.com/lennmoe/mascot-maker";
+
 export const DISCORD_INVITE = "https://discord.gg/cDTUQFq4Hn";
 export const COMMUNITY_URL = "https://shiori.maia.moe/";
 
