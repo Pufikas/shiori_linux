@@ -143,7 +143,7 @@ fn defaults() -> Map<String, Value> {
         "app_title_language": "romanized",
         "screenshot_hotkey": "PrintScreen",
         "screenshot_volume": 30,
-        "screenshot_clipboard": true,
+        "screenshot_clipboard": false,
         "clip_enabled": true,
         "clip_hd": true,
         "clip_key_enabled": true,

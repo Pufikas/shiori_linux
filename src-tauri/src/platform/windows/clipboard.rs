@@ -17,7 +17,6 @@ pub fn copy_png(png: &[u8]) -> Result<(), String> {
     copy_rgb(&img, png)
 }
 
-/// `png` must be the same picture as `img`, already encoded.
 pub fn copy_rgb(img: &RgbImage, png: &[u8]) -> Result<(), String> {
     let dib = dib_from(img);
 
