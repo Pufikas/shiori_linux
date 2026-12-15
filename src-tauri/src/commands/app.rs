@@ -107,6 +107,35 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+pub fn add_game_window(shared: SharedState, exe_path: String) -> Result<(), String> {
+    let exe = exe_path.rsplit('\\').next().unwrap_or("").to_string();
+    if exe.is_empty() {
+        return Err("no exe for this window".into());
+    }
+    let mut cfg = shared.config.lock().unwrap();
+    let wanted = normalize_exe(&exe);
+    let list: Vec<Value> = cfg
+        .get("blacklist_exe")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|v| v.as_str().map(normalize_exe).as_deref() != Some(wanted.as_str()))
+        .collect();
+    cfg.update(Map::from_iter([("blacklist_exe".into(), Value::Array(list))]))
+        .map_err(|e| e.to_string())?;
+    let key = cfg.key_for(&exe, &exe_path);
+    cfg.set_game(&key, Map::from_iter([("path".into(), json!(exe_path))]));
+    let settings = cfg.data().clone();
+    drop(cfg);
+
+    shared.send(Cmd::Reload);
+    shared.emit("settings-changed", settings);
+    shared.emit("library-changed", json!({ "key": key }));
+    Ok(())
+}
+
+#[tauri::command(async)]
 pub fn not_a_vn(shared: SharedState, exe: String) -> Result<(), String> {
     let mut cfg = shared.config.lock().unwrap();
     let mut list: Vec<Value> = cfg
@@ -140,7 +169,7 @@ pub fn not_a_vn(shared: SharedState, exe: String) -> Result<(), String> {
 pub fn list_windows() -> Vec<desktop::WindowInfo> {
     desktop::list_top_level_windows()
         .into_iter()
-        .filter(|w| !BUILTIN_BLACKLIST.contains(&w.exe().to_lowercase().as_str()))
+        .filter(|w| !crate::engines::is_self(w) && !BUILTIN_BLACKLIST.contains(&w.exe().to_lowercase().as_str()))
         .collect()
 }
 

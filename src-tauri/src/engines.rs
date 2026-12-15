@@ -247,8 +247,12 @@ static ENGINES: LazyLock<Vec<Engine>> = LazyLock::new(|| {
     ]
 });
 
+pub fn is_self(win: &WindowInfo) -> bool {
+    win.pid == std::process::id()
+}
+
 pub fn detect_engine(win: &WindowInfo) -> Option<(&'static Engine, u32)> {
-    if BUILTIN_BLACKLIST.contains(&win.exe().to_lowercase().as_str()) || is_helper_exe(win.exe()) {
+    if is_self(win) || BUILTIN_BLACKLIST.contains(&win.exe().to_lowercase().as_str()) || is_helper_exe(win.exe()) {
         return None;
     }
     let mut best: Option<(&'static Engine, u32)> = None;

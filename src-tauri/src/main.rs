@@ -245,6 +245,7 @@ fn main() {
             commands::labs::vn_characters,
             commands::app::not_a_vn,
             commands::app::list_windows,
+            commands::app::add_game_window,
             commands::app::open_url,
             commands::app::test_discord,
             commands::app::check_vndb_token,

@@ -115,7 +115,7 @@ impl Watcher {
 
         let windows: Vec<WindowInfo> = desktop::list_top_level_windows()
             .into_iter()
-            .filter(|w| !settings.blacklist.contains(&normalize_exe(w.exe())))
+            .filter(|w| !crate::engines::is_self(w) && !settings.blacklist.contains(&normalize_exe(w.exe())))
             .filter(|w| settings.manual || !is_windows_app(&w.exe_path))
             .collect();
 

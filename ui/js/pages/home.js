@@ -21,6 +21,7 @@ function build(container) {
   part("set-section").onclick = editSection;
   part("section").onclick = editSection;
   part("refresh").onclick = fillWindows;
+  part("not-detected").onclick = pickGameWindow;
   part("window").onchange = (event) => {
     const changes = { manual_target: { exe: event.target.value, title_contains: "" } };
     call("update_settings", { changes });
@@ -40,6 +41,7 @@ function renderSnapshot(snap) {
 
   part("card").hidden = !detected;
   part("empty").hidden = detected;
+  part("not-detected").hidden = detected || store.settings.detection_mode === "manual";
   part("paused").hidden = !snap.paused;
   part("idle").hidden = !(detected && snap.idle && !snap.paused);
   renderProcess(snap);
@@ -296,6 +298,7 @@ function renderDetection() {
   part("window").hidden = mode !== "manual";
   part("refresh").hidden = mode !== "manual";
   part("split").hidden = mode !== "manual";
+  part("not-detected").hidden = mode !== "auto" || !!store.snapshot.detected;
   const split = toggle("Separate games by window title", store.settings.split_by_title, (on) =>
     call("update_settings", { changes: { split_by_title: on } }),
   );
@@ -307,6 +310,51 @@ function renderDetection() {
 
   if (mode === "manual") {
     fillWindows();
+  }
+}
+
+async function pickGameWindow() {
+  const windows = await call("list_windows");
+  const seen = new Set();
+  let finish = () => {};
+  const rows = [];
+  for (const win of windows) {
+    const exe = win.exe_path.split("\\").pop();
+    if (!exe || !win.title.trim() || seen.has(win.exe_path.toLowerCase())) {
+      continue;
+    }
+    seen.add(win.exe_path.toLowerCase());
+    rows.push(
+      el(
+        "button",
+        { class: "window-pick", onclick: () => finish(win) },
+        el("b", {}, win.title),
+        el("span", { class: "muted" }, exe),
+      ),
+    );
+  }
+  const body = el(
+    "div",
+    { class: "window-picks" },
+    el("p", { class: "muted" }, "Pick your game. Shiori remembers it and finds it by itself from now on, in Auto."),
+    ...(rows.length ? rows : [el("p", { class: "muted" }, "No open window found. Start the game first.")]),
+  );
+  const picked = await openDialog({
+    title: "Game not detected?",
+    body,
+    actions: [{ label: "Cancel", value: null, kind: "secondary" }],
+    onOpen: (close) => {
+      finish = close;
+    },
+  });
+  if (!picked) {
+    return;
+  }
+  try {
+    await call("add_game_window", { exePath: picked.exe_path });
+    toast(t("Added. It shows up in a few seconds."));
+  } catch (error) {
+    toast(String(error));
   }
 }
 
