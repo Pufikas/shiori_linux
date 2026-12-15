@@ -334,7 +334,7 @@ fn vn_ref(vn: &Value) -> Value {
         .and_then(Value::as_str)
         .and_then(|id| id.strip_prefix('v'))
         .and_then(|n| n.parse::<u64>().ok())
-        .map(|n| json!(n))
+        .map(|n| json!([n, vn["t"]]))
         .unwrap_or_else(|| vn["t"].clone())
 }
 
@@ -462,7 +462,7 @@ mod tests {
         });
         let old = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(recap.to_string());
         let packed = pack(&recap);
-        assert!(packed.len() * 3 < old.len(), "{} vs {}", packed.len(), old.len());
+        assert!(packed.len() * 2 < old.len(), "{} vs {}", packed.len(), old.len());
 
         let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(packed.strip_prefix("2.").unwrap())
@@ -475,8 +475,8 @@ mod tests {
         assert_eq!(data[0], 2);
         assert_eq!(data[3], 11460);
         assert_eq!(data[12], json!([226, 552]));
-        assert_eq!(data[14], 19073);
-        assert_eq!(data[15][0], json!([18852, 2119, 1, 90]));
+        assert_eq!(data[14], json!([19073, "Senren＊Banka"]));
+        assert_eq!(data[15][0], json!([[18852, "Amatsutsumi"], 2119, 1, 90]));
         assert_eq!(data[15][4], json!(["My own game", 861, 0, 0]));
         println!("old {} new {}", old.len(), packed.len());
     }
