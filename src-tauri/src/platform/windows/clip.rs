@@ -150,6 +150,17 @@ fn window_size(hwnd: isize) -> Option<recorder::Size> {
     Some(recorder::Size { width, height })
 }
 
+fn native_size(hwnd: isize, shown: &recorder::Size) -> Option<recorder::Size> {
+    let mut client = RECT::default();
+    {
+        let _scope = crate::capture::DpiScope::like_window(hwnd);
+        unsafe { GetClientRect(HWND(hwnd as *mut std::ffi::c_void), &mut client) }.ok()?;
+    }
+    let width = u32::try_from(client.right).ok().filter(|w| *w > 16)?;
+    let height = u32::try_from(client.bottom).ok().filter(|h| *h > 16)?;
+    (width * 50 < shown.width * 49 && height * 50 < shown.height * 49).then_some(recorder::Size { width, height })
+}
+
 fn flip_into(picture: &Picture, width: u32, height: u32, out: &mut Vec<u8>) {
     let row = width as usize * 4;
     out.clear();
@@ -558,6 +569,7 @@ fn open_session(shared: &Shared, target: Target, clip: &ClipSettings) -> Result<
 
 fn open_hd(shared: &Shared, exe: &Path, view: isize, id: u64, target: &Target, clip: &ClipSettings) -> Result<Engine, String> {
     let size = window_size(view).ok_or("the window has no size")?;
+    let output = native_size(view, &size);
     let (target, replay) = match target {
         Target::File(path) => (recorder::Target::File(path.clone()), None),
         Target::Replay => {
@@ -566,7 +578,7 @@ fn open_hd(shared: &Shared, exe: &Path, view: isize, id: u64, target: &Target, c
             (recorder::Target::Segments { folder: folder.clone(), keep: clip.replay }, Some(folder))
         }
     };
-    let options = recorder::Options { exe, view, size, fps: clip.fps, level: clip.level, audio: clip.audio, target };
+    let options = recorder::Options { exe, view, size, output, fps: clip.fps, level: clip.level, audio: clip.audio, target };
     match recorder::Capture::start(&options) {
         Ok(capture) => Ok(Engine::Hd { capture, replay }),
         Err(error) => {

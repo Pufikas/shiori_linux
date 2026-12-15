@@ -155,6 +155,7 @@ pub struct Options<'a> {
     pub exe: &'a Path,
     pub view: isize,
     pub size: Size,
+    pub output: Option<Size>,
     pub fps: u32,
     pub level: u8,
     pub audio: bool,
@@ -162,8 +163,16 @@ pub struct Options<'a> {
 }
 
 fn video_filter(options: &Options, candidate: &Candidate) -> String {
+    let size = match &options.output {
+        Some(output) => format!(
+            "width={}:height={}:resize_mode=scale_aspect:scale_mode=bicubic",
+            output.width & !1,
+            output.height & !1
+        ),
+        None => "width=-2:height=-2".to_string(),
+    };
     let mut filter = format!(
-        "gfxcapture=hwnd={}:capture_cursor=0:max_framerate={}:width=-2:height=-2,fps={}",
+        "gfxcapture=hwnd={}:capture_cursor=0:max_framerate={}:{size},fps={}",
         options.view, options.fps, options.fps
     );
     if !candidate.gpu_frames {
@@ -625,6 +634,7 @@ mod tests {
             exe: Path::new("ffmpeg.exe"),
             view: 1234,
             size: size(),
+            output: None,
             fps: 60,
             level: 1,
             audio: true,
@@ -632,12 +642,16 @@ mod tests {
         };
         let gpu = video_filter(&options, &CANDIDATES[0]);
         assert!(gpu.starts_with("gfxcapture=hwnd=1234:"));
+        assert!(gpu.contains(":width=-2:height=-2,"));
         assert!(!gpu.contains("crop_"));
         assert!(gpu.contains(",fps=60,setparams=range=tv:colorspace=bt470bg"));
         assert!(!gpu.contains("hwdownload"));
         let cpu = video_filter(&options, &CANDIDATES[5]);
         assert!(cpu.contains("hwdownload,format=bgra,scale=out_color_matrix=bt601:out_range=tv,format=yuv420p"));
         assert!(cpu.ends_with("[v]"));
+        let scaled = Options { output: Some(Size { width: 1281, height: 721 }), ..options };
+        let small = video_filter(&scaled, &CANDIDATES[0]);
+        assert!(small.contains(":width=1280:height=720:resize_mode=scale_aspect:scale_mode=bicubic,fps=60"));
     }
 
     #[test]

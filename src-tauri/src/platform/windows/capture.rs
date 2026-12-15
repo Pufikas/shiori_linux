@@ -81,10 +81,10 @@ fn is_all_black(img: &RgbImage) -> bool {
     img.pixels().all(|p| p.0 == [0, 0, 0])
 }
 
-struct DpiScope(DPI_AWARENESS_CONTEXT);
+pub(crate) struct DpiScope(DPI_AWARENESS_CONTEXT);
 
 impl DpiScope {
-    fn like_window(handle: isize) -> Self {
+    pub(crate) fn like_window(handle: isize) -> Self {
         unsafe {
             let context = GetWindowDpiAwarenessContext(hwnd(handle));
             DpiScope(SetThreadDpiAwarenessContext(context))
