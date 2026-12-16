@@ -13,6 +13,9 @@ pub mod sound;
 use std::process::Command;
 
 pub fn no_console(cmd: &mut Command) -> &mut Command {
+    if let Some(appdir) = std::env::var_os("APPDIR") {
+        shell::remove_appdir_from_env(cmd, std::path::Path::new(&appdir));
+    }
     cmd
 }
 

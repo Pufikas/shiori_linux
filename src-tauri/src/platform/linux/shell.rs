@@ -12,15 +12,14 @@ pub struct Shortcut<'a> {
 pub fn set_app_id() {}
 
 pub fn open(target: &str) -> Result<(), String> {
-    let mut command = Command::new("xdg-open");
-    command.arg(target);
-    if let Some(appdir) = std::env::var_os("APPDIR") {
-        remove_appdir_from_env(&mut command, Path::new(&appdir));
-    }
-    command.spawn().map(|_| ()).map_err(|e| e.to_string())
+    host_command("xdg-open")
+        .arg(target)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
-fn remove_appdir_from_env(command: &mut Command, appdir: &Path) {
+pub(crate) fn remove_appdir_from_env(command: &mut Command, appdir: &Path) {
     let appdir_text = appdir.to_string_lossy();
     for (name, value) in std::env::vars_os() {
         if !value.to_string_lossy().contains(appdir_text.as_ref()) {
@@ -42,7 +41,7 @@ fn remove_appdir_from_env(command: &mut Command, appdir: &Path) {
 }
 
 pub fn start_program(program: &Path, params: &str, cwd: &Path) -> Result<(), String> {
-    Command::new(program)
+    host_command(program)
         .args(params.split_whitespace())
         .current_dir(cwd)
         .spawn()
@@ -55,7 +54,12 @@ pub fn show_in_folder(path: &Path) -> Result<(), String> {
 }
 
 pub fn send_to_recycle_bin(path: &Path) -> Result<(), String> {
-    let ok = Command::new("gio").arg("trash").arg(path).status().map_err(|e| e.to_string())?.success();
+    let ok = host_command("gio")
+        .arg("trash")
+        .arg(path)
+        .status()
+        .map_err(|e| e.to_string())?
+        .success();
     if ok { Ok(()) } else { Err("gio trash failed".into()) }
 }
 

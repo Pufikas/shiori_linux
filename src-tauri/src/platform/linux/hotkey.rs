@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 static TRIGGERS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 use crate::state::Shared;
+use crate::shell::host_command;
 
 pub fn parse(_text: &str) -> Option<(u32, u32)> { None }
 pub fn normalize(text: &str) -> String { text.to_string() }
@@ -16,7 +17,7 @@ pub fn portal_triggers() -> Vec<(String, String)> {
 
 // opens the kde plasma system settings
 pub fn open_shortcut_settings() {
-    let _ = std::process::Command::new("systemsettings").arg("kcm_keys").spawn();
+    let _ = host_command("systemsettings").arg("kcm_keys").spawn();
 }
 
 fn shared(app: &AppHandle) -> Arc<Shared> {

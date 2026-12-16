@@ -1,6 +1,8 @@
 use image::RgbImage;
 use std::process::{Command, Stdio};
 
+use crate::shell::host_command;
+
 #[derive(Default, Debug, Clone, Copy)]
 pub struct ScreenRect {
     pub left: i32,
@@ -23,7 +25,7 @@ pub fn capture_window(_handle: isize) -> Result<RgbImage, String> {
     );
     for (program, args) in tools {
         let _ = std::fs::remove_file(&file);
-        let status = Command::new(program)
+        let status = host_command(program)
             .args(&args)
             .stdout(Stdio::null())
             .stderr(Stdio::null())

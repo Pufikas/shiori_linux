@@ -72,6 +72,9 @@ The app updates itself. Full guide: [Install](https://shioridocs.vercel.app/inst
 
 Modified in mind to work under KDE Plasma
 
+# Requirements
+- ffmpeg, wl-clipboard, gpu-screen-recorder
+
 ### Known Issues
 - Mascots not working
 - Video thumbnails are missing

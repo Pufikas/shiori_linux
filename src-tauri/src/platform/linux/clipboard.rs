@@ -1,5 +1,6 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
+use crate::shell::host_command;
 
 pub fn copy_png(png: &[u8]) -> Result<(), String> {
     let tools: [(&str, &[&str]); 2] = [
@@ -8,7 +9,7 @@ pub fn copy_png(png: &[u8]) -> Result<(), String> {
     ];
     let mut last = String::from("install wl-clipboard (Wayland) or xclip (X11)");
     for (program, args) in tools {
-        let mut child = match Command::new(program)
+        let mut child = match host_command(program)
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
