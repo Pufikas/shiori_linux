@@ -1,7 +1,6 @@
 crash/
 media/
 node_modules/
-RENAME.txt
 shiori/
 src-tauri/gen/
 src-tauri/target/
