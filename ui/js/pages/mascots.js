@@ -4,7 +4,7 @@ import { register } from "../router.js";
 import { store, subscribe } from "../store.js";
 import { call, confirmButton, openDialog, toast, toggle } from "../ui.js";
 import { t } from "../i18n.js";
-import { hotkeyInput } from "../components/hotkey-input.js";
+import { platformHotkey } from "../components/hotkey-input.js";
 import { discordButton } from "../components/discord-button.js";
 import { githubButton } from "../components/github-button.js";
 import { MASCOT_MAKER } from "../links.js";
@@ -15,6 +15,7 @@ import {
   balloonStyle,
   playBalloon,
 } from "../balloon-style.js";
+import { isLinux } from "../os.js";
 
 const TEMPLATE = await template("mascots");
 
@@ -53,6 +54,27 @@ const LINE_ORDERS = [
   ["shuffle", "Shuffled"],
   ["order", "In order"],
 ];
+
+let linux_warned = false;
+function warnLinux() {
+  if (linux_warned) return;
+  linux_warned = true;
+  const answer = openDialog({
+      title: "Not fully implemented",
+      body: el(
+        "p",
+        { class: "muted" },
+        t("Mascots are experimental on Linux and may crash the app.")
+      ),
+      actions: [
+        { label: "Got it", value: true },
+      ],
+    });
+  
+  if (answer !== true) {
+    return;
+  }
+}
 
 function choice(list, current, onPick) {
   const select = el(
@@ -183,7 +205,7 @@ function options() {
   volume.onchange = () => save({ mascot_voice_volume: Number(volume.value) });
   showVolume();
 
-  const clickKey = hotkeyInput(settings.mascot_click_hotkey, (value) =>
+  const clickKey = platformHotkey("mascot", settings.mascot_click_hotkey, (value) => 
     save({ mascot_click_hotkey: value }),
   );
 
@@ -254,6 +276,7 @@ function options() {
 }
 
 async function load({ fresh = false } = {}) {
+  if (isLinux) warnLinux();
   const [items, personalities, aiReady] = await Promise.all([
     call("list_mascots"),
     call("mascot_personalities"),

@@ -68,6 +68,58 @@
 
 The app updates itself. Full guide: [Install](https://shioridocs.vercel.app/install/) · [Troubleshooting](https://shioridocs.vercel.app/troubleshooting/)
 
+
+## Linux (experimental)
+
+Built and tested on KDE Plasma Wayland
+
+### Requirements
+- `ffmpeg`, `wl-clipboard`, `gpu-screen-recorder`
+- `spectacle` (KDE) or another screenshot tool like `grim`, `gnome-screenshot`, `maim`
+
+### Global Shortcuts
+Keys are set in KDE under `System Settings` -> `Shortcuts` find `Shiori RPC`
+
+### Known Issues
+- Mascots may crash the app
+- Video thumbnails and in-app clip playback are missing
+- Clip editor is missing
+
+#### Todos
+- Sync user defined keybinds via system settings to store.settings
+- Improve settings page (add codec, quality etc.. in the recording tab)
+
+<details>
+<summary><b>Development on Linux and common issues</b></summary>
+
+##### Required packages
+
+Debian/Ubuntu:
+```bash
+sudo apt install libwebkit2gtk-4.1-dev gtk+3-devel libayatana-appindicator-glib xdotool-devel openssl-devel librsvg-devel
+```
+
+Void:
+```bash
+sudo xbps-install libwebkit2gtk41-devel gtk+3-devel libayatana-appindicator-devel librsvg-devel xdotool-devel openssl-devel
+```
+
+If the window crashes on startup (common on Wayland), try:
+
+```bash
+WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run dev
+# or run through XWayland:
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 npm run dev
+```
+
+If the window crashes because you enabled mascots, go to app data path and in `config.yaml` disable mascots by `mascot_enabled: false`
+
+App data is stored in:
+```
+~/.local/share/moe.lenn.shiori/
+```
+</details>
+
 ## Everything it does
 
 | | |
