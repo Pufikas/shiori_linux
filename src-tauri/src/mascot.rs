@@ -1100,6 +1100,7 @@ fn build_window(
     std::thread::spawn(move || click_through_loop(&app, &label, token));
 }
 
+#[cfg(windows)]
 fn watch_webview(app: &AppHandle, window: &tauri::WebviewWindow, label: &str) {
     let app = app.clone();
     let label = label.to_string();
@@ -1113,6 +1114,9 @@ fn watch_webview(app: &AppHandle, window: &tauri::WebviewWindow, label: &str) {
         }
     });
 }
+
+#[cfg(not(windows))]
+fn watch_webview(_app: &AppHandle, _window: &tauri::WebviewWindow, _label: &str) {}
 
 fn click_through_loop(app: &AppHandle, label: &str, token: u64) {
     let mut ignoring: Option<bool> = None;

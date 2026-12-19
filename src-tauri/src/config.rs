@@ -192,10 +192,11 @@ fn norm_path(path: &str) -> String {
 }
 
 fn folder_name(path: &str) -> String {
-    Path::new(path)
-        .parent()
-        .and_then(|p| p.file_name())
-        .map(|s| s.to_string_lossy().trim().to_lowercase())
+    let mut parts = path.rsplit(['/', '\\']);
+    parts.next();
+    parts
+        .next()
+        .map(|s| s.trim().to_lowercase())
         .unwrap_or_default()
 }
 

@@ -57,6 +57,19 @@ fn play_arg(args: impl IntoIterator<Item = String>) -> Option<String> {
     None
 }
 
+fn action_arg(args: &[String]) -> Option<String> {
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        if let Some(value) = arg.strip_prefix("--action=") {
+            return Some(value.to_string());
+        }
+        if arg == "--action" {
+            return it.next().cloned();
+        }
+    }
+    None
+}
+
 fn import_arg(args: impl IntoIterator<Item = String>) -> Option<PathBuf> {
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -203,6 +216,13 @@ fn import_old_data(data_dir: &std::path::Path) {
 }
 
 fn main() {
+    // keep this as a workaround
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
     platform::self_update::wait_for_previous();
     if platform::self_update::heal_name() {
         return;
@@ -214,6 +234,11 @@ fn main() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(path) = import_arg(args.iter().cloned()) {
                 import_mascot(app, path, false);
+                return;
+            }
+            if let Some(name) = action_arg(&args) {
+                #[cfg(not(windows))]
+                hotkey::run_action(app, &name);
                 return;
             }
             match play_arg(args) {
@@ -241,6 +266,9 @@ fn main() {
             commands::app::set_paused,
             commands::app::set_autostart,
             commands::app::set_background,
+            commands::app::portal_triggers,
+            commands::app::open_shortcut_settings,
+            commands::app::platform,
             commands::labs::vn_description,
             commands::labs::vn_characters,
             commands::app::not_a_vn,

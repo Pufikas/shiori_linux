@@ -42,6 +42,11 @@
         "languages": ["English", "French", "Spanish", "PortugueseBR", "Japanese", "Russian", "Vietnamese", "Korean"],
         "displayLanguageSelector": true
       }
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
     }
   }
 }
