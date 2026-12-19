@@ -25,9 +25,6 @@ pub(crate) fn remove_appdir_from_env(command: &mut Command, appdir: &Path) {
         if !value.to_string_lossy().contains(appdir_text.as_ref()) {
             continue;
         }
-        // Drop the AppImage's folders, and keep only the last copy of any repeated
-        // folder: the AppImage puts an extra /usr/share in front, which changes
-        // which .desktop file xdg-open finds first.
         let mut kept: Vec<PathBuf> = Vec::new();
         for path in std::env::split_paths(&value).filter(|path| !path.starts_with(appdir)) {
             kept.retain(|earlier| *earlier != path);

@@ -15,7 +15,6 @@ pub fn portal_triggers() -> Vec<(String, String)> {
     TRIGGERS.lock().unwrap().clone()
 }
 
-// opens the kde plasma system settings
 pub fn open_shortcut_settings() {
     let _ = host_command("systemsettings").arg("kcm_keys").spawn();
 }
@@ -33,7 +32,6 @@ pub fn run(shared: Arc<Shared>) {
     });
 }
 
-// desktop entry creation should be in a better place, but whatevs
 const ICON: &[u8] = include_bytes!("../../../icons/128x128.png");
 
 fn ensure_desktop_entry(app_id: &str) {
@@ -69,7 +67,6 @@ fn ensure_desktop_entry(app_id: &str) {
 }
 
 async fn listen(app: AppHandle) -> ashpd::Result<()> {
-    // must register app id so we can access global shortcuts
     let id = app.config().identifier.clone();
     ensure_desktop_entry(&id);
     if let Ok(app_id) = id.parse::<ashpd::AppID>() {
@@ -100,7 +97,6 @@ async fn listen(app: AppHandle) -> ashpd::Result<()> {
         .collect();
     shared(&app).emit("shortcuts-changed", serde_json::json!({}));
 
-    // listen for changed keybinds
     let changed_app = app.clone();
     let mut changed = portal.receive_shortcuts_changed().await?;
     tauri::async_runtime::spawn(async move {

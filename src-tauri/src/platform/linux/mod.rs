@@ -19,7 +19,6 @@ pub fn no_console(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
-// ja_JP.UTF-8 -> ja-jp
 pub fn system_locale() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
@@ -32,7 +31,6 @@ pub fn system_locale() -> String {
         .to_lowercase()
 }
 
-// for webview2 option
 pub fn with_browser_args<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
     builder: tauri::WebviewWindowBuilder<'a, R, M>,
     _args: &str,
@@ -40,7 +38,6 @@ pub fn with_browser_args<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
     builder
 }
 
-// no HWND on linux..
 pub fn window_handle<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) -> Option<isize> {
     None
 }

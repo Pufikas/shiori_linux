@@ -276,7 +276,6 @@ pub fn stop_on_exit() {
     if let Some(r) = REPLAY.lock().unwrap().take() { recorder::stop_child(r.child); }
 }
 
-// only game audio, otherwise all desktop audio
 fn audio_for(clip: &ClipSettings, hwnd: isize) -> Option<String> {
     if clip.audio {
         let exe = crate::desktop::window_exe(hwnd);

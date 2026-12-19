@@ -17,7 +17,6 @@ impl WindowInfo {
     }
 }
 
-// via /proc
 fn read_nul_list(path: String) -> Vec<String> {
     fs::read(path)
         .map(|b| {
@@ -29,15 +28,11 @@ fn read_nul_list(path: String) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Value of an environment variable from a /proc/<pid>/environ list.
 fn env_value<'a>(env: &'a [String], key: &str) -> Option<&'a str> {
     env.iter()
         .find_map(|entry| entry.strip_prefix(key)?.strip_prefix('='))
 }
 
-/// The process's Wine/Proton prefix (the folder containing `dosdevices`).
-/// Proton: STEAM_COMPAT_DATA_PATH/pfx. Wine, Lutris, Bottles: WINEPREFIX.
-/// Plain `wine` without WINEPREFIX uses the default ~/.wine.
 fn wine_prefix(env: &[String]) -> Option<String> {
     if let Some(compat_data) = env_value(env, "STEAM_COMPAT_DATA_PATH") {
         return Some(format!("{compat_data}/pfx"));
@@ -48,47 +43,37 @@ fn wine_prefix(env: &[String]) -> Option<String> {
     env_value(env, "HOME").map(|home| format!("{home}/.wine"))
 }
 
-/// Wine/Proton path -> unix path. "Z:\home\…\game.exe" -> "/home/…/game.exe".
-/// Other drive letters are resolved through the prefix's dosdevices symlinks.
 fn normalize(wine_path: &str, env: &[String]) -> String {
     let path = wine_path.replace('\\', "/");
 
     let drive_letter = match path.as_bytes() {
         [letter, b':', ..] if letter.is_ascii_alphabetic() => letter.to_ascii_lowercase() as char,
-        _ => return path, // not a drive path, nothing more to convert
+        _ => return path,
     };
-    // Everything after the drive letter, e.g.
-    //   Z:/home/…/game.exe -> /home/…/game.exe
-    //   S:/steamapps/common/Game/game.exe -> /steamapps/common/Game/game.exe
     let path_on_drive = &path[2..];
 
-    // Z: always maps to /, so the path after it is already the real Linux path.
     if drive_letter == 'z' {
         return path_on_drive.to_string();
     }
-
-    // Other drives: follow the prefix's dosdevices/<letter>: symlink to the real folder,
-    // e.g. …/compatdata/<appid>/pfx/dosdevices/s: -> /mnt/…/SteamLibrary, giving /mnt/…/SteamLibrary/steamapps/common/Game/game.exe.
+    
     let Some(prefix) = wine_prefix(env) else {
         return path;
     };
     match fs::canonicalize(format!("{prefix}/dosdevices/{drive_letter}:")) {
         Ok(drive_root) => format!("{}{}", drive_root.display(), path_on_drive),
-        Err(_) => path, // can't resolve the drive, fallback to path
+        Err(_) => path,
     }
 }
 
-/// Names that say nothing about the game: skipped when guessing a title.
 const GENERIC_NAMES: &[&str] = &[
     "game", "data", "bin", "bin32", "bin64", "binaries", "win32", "win64", "x86", "x64",
     "release", "debug", "app", "application", "main", "start", "run", "play", "launch",
     "exe", "program", "system", "client", "engine",
-    // engine runtimes that are often the exe name
+
     "nw", "krkr", "krkrz", "kirikiri", "bgi", "cs2", "ons", "onscripter", "reallive",
     "siglusengine", "renpy",
 ];
 
-/// Folders that hold games rather than being one: the search for a title stops here.
 const BOUNDARY_FOLDERS: &[&str] = &[
     "drive_c", "program files", "program files (x86)", "windows", "users", "steamapps",
     "common", "games", "home", "usr", "opt", "mnt", "media", "pfx", "dosdevices", "compatdata",
@@ -103,16 +88,9 @@ fn is_generic(name: &str) -> bool {
 }
 
 fn is_boundary(folder: &str) -> bool {
-    // an unresolved drive ("c:") is a boundary too
     folder.ends_with(':') || BOUNDARY_FOLDERS.contains(&folder.to_lowercase().as_str())
 }
 
-/// Title for games without a Steam manifest. Starts with the exe name and, if that says
-/// nothing ("game", "start", an engine runtime…), tries the folders above it, stopping at
-/// folders that only hold games ("Games", "drive_c"…).
-/// "/games/Tsukihime/Game/tsukihime.exe" -> "tsukihime"
-/// "/games/Tsukihime/Game/Game.exe"      -> "Tsukihime"
-/// If nothing useful is found it falls back to the exe name.
 fn guess_title(exe_path: &str) -> String {
     let mut parts = exe_path.rsplit('/').filter(|part| !part.is_empty());
     let file_name = parts.next().unwrap_or("");
@@ -146,22 +124,18 @@ fn steam_title(app_id: u32, exe_path: &str) -> Option<String> {
 
 pub struct RunningGame {
     pub pid: u32,
-    pub app_id: Option<u32>, // None for games not launched through Steam
+    pub app_id: Option<u32>,
     pub title: String,
     pub exe_path: String,
 }
 
-/// Decide whether one process is a game, from its environment and command line.
 fn game_from_process(pid: u32, env: &[String], cmd: &[String]) -> Option<RunningGame> {
     let first = cmd.first()?;
-
-    // Real Steam app ids fit in a u32. Non-Steam shortcuts get a bigger id: treat those as plain Wine games.
     let app_id = env_value(env, "SteamGameId").and_then(|id| id.parse::<u32>().ok());
     let runs_under_wine = env_value(env, "STEAM_COMPAT_DATA_PATH").is_some()
         || env_value(env, "WINEPREFIX").is_some()
-        || env_value(env, "WINELOADERNOEXEC").is_some(); // set by wine for the processes it starts
+        || env_value(env, "WINELOADERNOEXEC").is_some();
 
-    // Wine's own processes (services.exe, winedevice.exe, explorer.exe, …) live in C:\windows.
     if first.to_lowercase().replace('\\', "/").starts_with("c:/windows/") {
         return None;
     }
@@ -171,12 +145,12 @@ fn game_from_process(pid: u32, env: &[String], cmd: &[String]) -> Option<Running
     if lower.contains("crashhandler") || lower.contains("crashpad") || lower.contains("unitycrash") {
         return None;
     }
-    // Proton/Steam helper processes
+
     if path.contains("/Proton") || path.contains("/SteamLinuxRuntime") || path.contains("/Steamworks Shared") {
         return None;
     }
 
-    let is_steam_game = app_id.is_some() && path.contains("/steamapps/common/"); // native or Proton
+    let is_steam_game = app_id.is_some() && path.contains("/steamapps/common/");
     let is_wine_game = runs_under_wine && lower.ends_with(".exe");
     if !is_steam_game && !is_wine_game {
         return None;
@@ -216,7 +190,6 @@ pub fn is_window_visible(h: isize) -> bool {
     h > 0 && fs::metadata(format!("/proc/{h}")).is_ok()
 }
 
-/// no focus info on wayland, pretend the running steam game is focused.
 pub fn foreground_window() -> isize {
     running_games().first().map(|g| g.pid as isize).unwrap_or(0)
 }
@@ -246,7 +219,6 @@ pub fn handle_of<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) -> Option
     None
 }
 
-// overlay/stacking helpers, no-ops for now (not possible on wayland).
 pub fn make_no_activate(_h: isize) {}
 pub fn ensure_topmost(_h: isize) -> bool { false }
 pub fn lift(h: isize, topmost: bool) {}
@@ -256,7 +228,6 @@ pub fn hide_from_taskbar(_h: isize) {}
 pub fn screen_colors(_points: &[(i32, i32)]) -> Option<Vec<[u8; 3]>> { None }
 pub fn cursor_pos() -> Option<(i32, i32)> { None }
 
-// placeholder geometry (x, y, right, bottom)
 pub fn work_area() -> (i32, i32, i32, i32) { (0, 0, 1920, 1080) }
 pub fn work_area_at(_x: i32, _y: i32) -> (i32, i32, i32, i32) { work_area() }
 pub fn virtual_screen() -> (i32, i32, i32, i32) { (0, 0, 1920, 1080) }

@@ -346,16 +346,24 @@ pub async fn preview_presence(shared: SharedState<'_>, custom: Value) -> Result<
 }
 
 #[tauri::command]
-pub fn portal_triggers() -> std::collections::HashMap<String, String> {
-    crate::hotkey::portal_triggers().into_iter().collect()
-}
-
-#[tauri::command]
 pub fn open_shortcut_settings() {
+    #[cfg(not(windows))]
     crate::hotkey::open_shortcut_settings();
 }
 
 #[tauri::command]
 pub fn platform() -> &'static str {
     std::env::consts::OS
+}
+
+#[tauri::command]
+pub fn portal_triggers() -> std::collections::HashMap<String, String> {
+    #[cfg(not(windows))]
+    {
+        crate::hotkey::portal_triggers().into_iter().collect()
+    }
+    #[cfg(windows)]
+    {
+        Default::default()
+    }
 }

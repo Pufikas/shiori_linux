@@ -43,14 +43,12 @@ fn base(fps: u32, audio: Option<&str>) -> Vec<String> {
     args
 }
 
-// get game .exe, fallback record every sound
 pub fn audio_source(exe: &str) -> String {
     if exe.is_empty() { "default_output".into() } else { 
         format!("app:{exe}") 
     }
 }
 
-// record straight into one file until stopped
 pub fn spawn_file(file: &Path, fps: u32, audio: Option<&str>) -> Result<Child, String> {
     host_command(TOOL)
         .args(base(fps, audio))
@@ -60,7 +58,6 @@ pub fn spawn_file(file: &Path, fps: u32, audio: Option<&str>) -> Result<Child, S
         .map_err(|e| format!("couldn't start {TOOL}: {e}"))
 }
 
-// rolling buffer of X seconds, a file is written into `dir` on request_save
 pub fn spawn_replay(dir: &Path, seconds: u64, fps: u32, audio: Option<&str>) -> Result<Child, String> {
     host_command(TOOL)
         .args(base(fps, audio))

@@ -1,9 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![recursion_limit = "512"]
 
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#![recursion_limit = "512"]
-
 mod config;
 mod discord;
 mod engine;
