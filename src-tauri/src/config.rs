@@ -192,10 +192,11 @@ fn norm_path(path: &str) -> String {
 }
 
 fn folder_name(path: &str) -> String {
-    Path::new(path)
-        .parent()
-        .and_then(|p| p.file_name())
-        .map(|s| s.to_string_lossy().trim().to_lowercase())
+    let mut parts = path.rsplit(['/', '\\']);
+    parts.next();
+    parts
+        .next()
+        .map(|s| s.trim().to_lowercase())
         .unwrap_or_default()
 }
 
@@ -551,6 +552,14 @@ impl Config {
         self.save()
     }
 
+    pub fn canonical_key(&self, key: &str) -> String {
+        self.games
+            .keys()
+            .find(|k| k.eq_ignore_ascii_case(key))
+            .cloned()
+            .unwrap_or_else(|| key.to_lowercase())
+    }
+
     fn filename_for(&self, key: &str, entry: &Entry) -> String {
         let title = entry
             .get("title")
@@ -580,7 +589,12 @@ impl Config {
         };
         let stem = self.filename_for(key, entry);
         if let Some(old) = self.filenames.get(key) {
-            if old.to_lowercase() != stem.to_lowercase() {
+            let differs = if cfg!(windows) {
+                old.to_lowercase() != stem.to_lowercase()
+            } else {
+                *old != stem
+            };
+            if differs {
                 let _ = fs::remove_file(self.games_dir().join(format!("{old}.yaml")));
             }
         }
@@ -1273,5 +1287,28 @@ mod tests {
             .any(|e| e.file_name().to_string_lossy().starts_with("config.broken-"));
         assert!(broken);
         let _ = fs::remove_dir_all(&dir);
+    }
+    
+    #[test]
+    fn canonical_key_matches_any_case_and_lowercases_new_keys() {
+        let mut cfg = library("canon");
+        add(&mut cfg, "cocoro", json!({ "path": r"C:\vn\Cocoro\COCORO.exe" }));
+        add(&mut cfg, "LEGACY", json!({ "path": r"C:\vn\Legacy\LEGACY.exe" }));
+
+        assert_eq!(cfg.canonical_key("COCORO"), "cocoro");
+        assert_eq!(cfg.canonical_key("legacy"), "LEGACY");
+        assert_eq!(cfg.canonical_key("NewGame@Title"), "newgame@title");
+    }
+    #[test]
+    fn renaming_an_entry_by_case_leaves_one_file() {
+        let dir = std::env::temp_dir().join("shiori-case-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut cfg = Config::load(&dir);
+        cfg.set_game("cocoro", Map::from_iter([("path".into(), json!("/x/COCORO.exe"))]));
+        cfg.set_game("cocoro", Map::from_iter([("name".into(), json!("COCORO"))]));
+
+        let files = std::fs::read_dir(dir.join("games")).unwrap().count();
+        assert_eq!(files, 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

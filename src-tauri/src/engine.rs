@@ -433,6 +433,7 @@ impl Engine {
                 None if bare_emulator => game_key(&target.exe),
                 None => cfg.key_for(&target.exe, &target.exe_path),
             };
+            let key = cfg.canonical_key(&key);
             let no_game = bare_emulator && text(&cfg.game(&key), "vndb_id").is_empty();
             (key, emulated, no_game)
         };
