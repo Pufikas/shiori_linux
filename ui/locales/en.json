@@ -1431,6 +1431,8 @@
     "Film clips with it": "Film clips with it",
     "Turn it off if clips don't work, for example on a laptop without a graphics card. The basic recorder films them instead, and editing clips keeps working.": "Turn it off if clips don't work, for example on a laptop without a graphics card. The basic recorder films them instead, and editing clips keeps working.",
     "Clicks go through the balloon": "Clicks go through the balloon",
-    "So you don't close it by accident when it pops up where you click.": "So you don't close it by accident when it pops up where you click."
+    "So you don't close it by accident when it pops up where you click.": "So you don't close it by accident when it pops up where you click.",
+    "Not fully implemented": "Not fully implemented",
+    "Mascots are experimental on Linux and may crash the app.": "Mascots are experimental on Linux and may crash the app."
   }
 }

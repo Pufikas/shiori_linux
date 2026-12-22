@@ -15,7 +15,7 @@ import {
   balloonStyle,
   playBalloon,
 } from "../balloon-style.js";
-import { isLinux } from "../components/welcome.js";
+import { isLinux } from "../os.js";
 
 const TEMPLATE = await template("mascots");
 
@@ -55,8 +55,10 @@ const LINE_ORDERS = [
   ["order", "In order"],
 ];
 
-// linux only warn
+let linux_warned = false;
 function warnLinux() {
+  if (linux_warned) return;
+  linux_warned = true;
   const answer = openDialog({
       title: "Not fully implemented",
       body: el(
