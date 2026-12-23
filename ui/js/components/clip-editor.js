@@ -3,6 +3,7 @@ import { fileUrl, invoke, listen } from "../tauri.js";
 import { show } from "../router.js";
 import { ask, call, toast } from "../ui.js";
 import { t } from "../i18n.js";
+import { isLinux } from "../os.js";
 
 const RATIOS = [
   ["free", "Free", null],
@@ -159,7 +160,7 @@ export async function openClipEditor({ path, key, name, onDone, image = false })
     captionScale: 1,
   };
 
-  const video = image
+  const video = image && !isLinux
     ? el("img", { src: fileUrl(path), alt: "", draggable: "false" })
     : el("video", { src: fileUrl(path), preload: "auto", playsinline: true, disablepictureinpicture: true });
   const cropBox = el(

@@ -76,6 +76,9 @@ pub async fn thumbnail(
 ) -> Result<String, String> {
     let thumbs = shared.data_dir.join("cache").join("thumbs");
     blocking(move || {
+        if let Some(result) = crate::platform::clip_thumbnail(&thumbs, Path::new(&path), width) {
+            return result.map(|t| t.to_string_lossy().to_string());
+        }
         let thumb = images::thumbnail(&thumbs, Path::new(&path), width, height)?;
         Ok(thumb.to_string_lossy().to_string())
     })

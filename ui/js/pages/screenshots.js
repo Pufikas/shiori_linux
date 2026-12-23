@@ -7,6 +7,7 @@ import { call, flashLabel } from "../ui.js";
 import { t } from "../i18n.js";
 import { openClipEditor } from "../components/clip-editor.js";
 import { actualHotkey } from "../components/hotkey-input.js";
+import { isLinux } from "../os.js";
 
 const TEMPLATE = await template("screenshots");
 
@@ -262,7 +263,7 @@ function queueTiles(entries) {
 function loadThumbs() {
   while (thumbsRunning < THUMB_WORKERS && waitingTiles.length) {
     const button = waitingTiles.pop();
-    if (isClip(button.dataset.path)) {
+    if (isClip(button.dataset.path) && !isLinux) {
       $("video", button).src = `${fileUrl(button.dataset.path)}#t=0.5`;
       continue;
     }
@@ -278,7 +279,7 @@ function loadThumbs() {
 }
 
 function tile(path, i) {
-  const img = isClip(path)
+  const img = isClip(path) && !isLinux
     ? el("video", { muted: true, preload: "metadata", playsinline: true, disablepictureinpicture: true })
     : el("img", { alt: "", decoding: "async", draggable: "false" });
   const name = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
@@ -322,6 +323,14 @@ function fillViewer() {
     return;
   }
   viewerPath = shot.path;
+  if (isClip(shot.path) && isLinux) {
+    const img = el("img", { alt: "", draggable: "false" });
+    invoke("thumbnail", { path: shot.path, width: 1280, height: 720 })
+      .then((thumb) => (img.src = fileUrl(thumb)))
+      .catch(() => {});
+    part("image").replaceChildren(img);
+    return;
+  }
   part("image").replaceChildren(
     isClip(shot.path)
       ? el("video", { src: fileUrl(shot.path), controls: true, preload: "metadata", playsinline: true })

@@ -100,9 +100,15 @@ pub fn newest_file(dir: &Path, after: SystemTime) -> Option<std::path::PathBuf> 
         .map(|(_, p)| p)
 }
 
+pub fn status(_shared: &Shared) -> serde_json::Value {
+    serde_json::json!({ "ready": true })
+}
+
+pub fn exe(_shared: &Shared) -> Option<PathBuf> {
+    Some(PathBuf::from("ffmpeg"))
+}
+
 pub fn replay_root(_shared: &Shared) -> PathBuf { std::env::temp_dir().join("replay") }
-pub fn exe(_shared: &Shared) -> Option<PathBuf> { None }
-pub fn status(_shared: &Shared) -> serde_json::Value { serde_json::json!({}) }
 pub fn cancel() {}
 pub fn remove(_shared: &Shared) -> Result<(), String> { Ok(()) }
 pub fn clean_unfinished(_shared: &Shared) {}

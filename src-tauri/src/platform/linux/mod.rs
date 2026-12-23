@@ -11,6 +11,8 @@ pub mod shell;
 pub mod sound;
 
 use std::process::Command;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
 
 pub fn no_console(cmd: &mut Command) -> &mut Command {
     if let Some(appdir) = std::env::var_os("APPDIR") {
@@ -40,4 +42,35 @@ pub fn with_browser_args<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
 
 pub fn window_handle<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) -> Option<isize> {
     None
+}
+
+pub fn clip_thumbnail(thumbs: &Path, path: &Path, width: u32) -> Option<Result<PathBuf, String>> {
+    let is_mp4 = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
+    is_mp4.then(|| make_clip_thumbnail(thumbs, path, width))
+}
+
+fn make_clip_thumbnail(thumbs: &Path, path: &Path, width: u32) -> Result<PathBuf, String> {
+    let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut hasher);
+    modified.hash(&mut hasher);
+    width.hash(&mut hasher);
+    let out = thumbs.join(format!("clip-{:016x}.jpg", hasher.finish()));
+    if out.is_file() {
+        return Ok(out);
+    }
+    std::fs::create_dir_all(thumbs).map_err(|e| e.to_string())?;
+    let result = shell::host_command("ffmpeg")
+        .args(["-y", "-ss", "0.5", "-i"])
+        .arg(path)
+        .args(["-frames:v", "1", "-update", "1", "-vf", &format!("scale={width}:-2")])
+        .arg(&out)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("couldn't run ffmpeg: {e}"))?;
+    if result.status.success() && out.is_file() {
+        Ok(out)
+    } else {
+        Err(format!("ffmpeg couldn't make a thumbnail: {}", String::from_utf8_lossy(&result.stderr)))
+    }
 }
