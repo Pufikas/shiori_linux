@@ -9,6 +9,7 @@ pub mod recorder;
 pub mod self_update;
 pub mod shell;
 pub mod sound;
+pub mod media_server;
 
 use std::process::Command;
 use std::hash::{Hash, Hasher};

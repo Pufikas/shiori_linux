@@ -189,3 +189,16 @@ pub async fn edit_image(
 pub fn cancel_clip_export() {
     crate::clip_edit::cancel();
 }
+
+#[tauri::command(async)]
+pub fn clip_url(shared: SharedState, path: String) -> Result<String, String> {
+    #[cfg(not(windows))]
+    {
+        crate::platform::media_server::url_for(&shared, &path)
+    }
+    #[cfg(windows)]
+    {
+        let _ = (shared, path);
+        Err("not used on Windows".into())
+    }
+}

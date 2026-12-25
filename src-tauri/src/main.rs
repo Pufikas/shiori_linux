@@ -340,6 +340,7 @@ fn main() {
             commands::screenshots::open_path,
             commands::screenshots::show_in_folder,
             commands::screenshots::open_screenshot_folder,
+            commands::screenshots::clip_url,
             commands::share::share_games,
             commands::share::learn_cover_nsfw,
             commands::share::image_data_url,

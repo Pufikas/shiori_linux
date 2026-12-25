@@ -323,14 +323,19 @@ function fillViewer() {
     return;
   }
   viewerPath = shot.path;
-  if (isClip(shot.path) && isLinux) {
-    const img = el("img", { alt: "", draggable: "false" });
-    invoke("thumbnail", { path: shot.path, width: 1280, height: 720 })
-      .then((thumb) => (img.src = fileUrl(thumb)))
-      .catch(() => {});
-    part("image").replaceChildren(img);
-    return;
-  }
+    if (isClip(shot.path) && isLinux) {
+      const video = el("video", { controls: true, preload: "metadata", playsinline: true });
+      invoke("clip_url", { path: shot.path })
+        .then((url) => {
+          if (viewerPath === shot.path) video.src = url;
+        })
+        .catch(() => {});
+      invoke("thumbnail", { path: shot.path, width: 1280, height: 720 })
+        .then((thumb) => (video.poster = fileUrl(thumb)))
+        .catch(() => {});
+      part("image").replaceChildren(video);
+      return;
+    }
   part("image").replaceChildren(
     isClip(shot.path)
       ? el("video", { src: fileUrl(shot.path), controls: true, preload: "metadata", playsinline: true })
