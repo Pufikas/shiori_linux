@@ -1524,6 +1524,11 @@
     "Order": "排序",
     "Thumbnail size": "縮圖大小",
     "Previous": "上一張",
-    "Next": "下一張"
+    "Next": "下一張",
+    "Shiori can download Locale Emulator for you (150 KB, from its official GitHub page). Or locate LEProc.exe if you already have it.": "Shiori 可以幫你下載 Locale Emulator（150 KB，來自其官方 GitHub 頁面）。如果你已經有了，也可以指定 LEProc.exe 的位置。",
+    "Downloading Locale Emulator…": "正在下載 Locale Emulator…",
+    "Locale Emulator is ready ✓": "Locale Emulator 已就緒 ✓",
+    "Couldn't download Locale Emulator. Check your connection, or locate LEProc.exe yourself.": "無法下載 Locale Emulator。請檢查網路連線，或自行指定 LEProc.exe 的位置。",
+    "Don't have it? Download gets it from its official GitHub page (150 KB).": "還沒有？點擊下載即可從其官方 GitHub 頁面取得（150 KB）。"
   }
 }

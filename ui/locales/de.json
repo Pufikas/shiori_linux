@@ -1524,6 +1524,11 @@
     "Order": "Reihenfolge",
     "Thumbnail size": "Vorschaugröße",
     "Previous": "Zurück",
-    "Next": "Weiter"
+    "Next": "Weiter",
+    "Shiori can download Locale Emulator for you (150 KB, from its official GitHub page). Or locate LEProc.exe if you already have it.": "Shiori kann Locale Emulator für dich herunterladen (150 KB, von der offiziellen GitHub-Seite). Oder such LEProc.exe, falls du es schon hast.",
+    "Downloading Locale Emulator…": "Locale Emulator wird heruntergeladen…",
+    "Locale Emulator is ready ✓": "Locale Emulator ist bereit ✓",
+    "Couldn't download Locale Emulator. Check your connection, or locate LEProc.exe yourself.": "Locale Emulator konnte nicht heruntergeladen werden. Prüf deine Verbindung oder such LEProc.exe selbst.",
+    "Don't have it? Download gets it from its official GitHub page (150 KB).": "Noch nicht installiert? Herunterladen holt es von der offiziellen GitHub-Seite (150 KB)."
   }
 }

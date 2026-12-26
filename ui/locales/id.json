@@ -1524,6 +1524,11 @@
     "Order": "Urutan",
     "Thumbnail size": "Ukuran thumbnail",
     "Previous": "Sebelumnya",
-    "Next": "Berikutnya"
+    "Next": "Berikutnya",
+    "Shiori can download Locale Emulator for you (150 KB, from its official GitHub page). Or locate LEProc.exe if you already have it.": "Shiori bisa mengunduh Locale Emulator untukmu (150 KB, dari halaman GitHub resminya). Atau cari LEProc.exe kalau kamu sudah punya.",
+    "Downloading Locale Emulator…": "Mengunduh Locale Emulator…",
+    "Locale Emulator is ready ✓": "Locale Emulator siap ✓",
+    "Couldn't download Locale Emulator. Check your connection, or locate LEProc.exe yourself.": "Gagal mengunduh Locale Emulator. Periksa koneksimu, atau cari LEProc.exe sendiri.",
+    "Don't have it? Download gets it from its official GitHub page (150 KB).": "Belum punya? Unduh mengambilnya dari halaman GitHub resminya (150 KB)."
   }
 }

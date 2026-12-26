@@ -1524,6 +1524,11 @@
     "Order": "Thứ tự",
     "Thumbnail size": "Cỡ ảnh thu nhỏ",
     "Previous": "Trước",
-    "Next": "Tiếp"
+    "Next": "Tiếp",
+    "Shiori can download Locale Emulator for you (150 KB, from its official GitHub page). Or locate LEProc.exe if you already have it.": "Shiori có thể tải Locale Emulator cho bạn (150 KB, từ trang GitHub chính thức). Hoặc tìm LEProc.exe nếu bạn đã có.",
+    "Downloading Locale Emulator…": "Đang tải Locale Emulator…",
+    "Locale Emulator is ready ✓": "Locale Emulator đã sẵn sàng ✓",
+    "Couldn't download Locale Emulator. Check your connection, or locate LEProc.exe yourself.": "Không tải được Locale Emulator. Hãy kiểm tra kết nối, hoặc tự tìm LEProc.exe.",
+    "Don't have it? Download gets it from its official GitHub page (150 KB).": "Chưa có? Nút Tải xuống sẽ lấy nó từ trang GitHub chính thức (150 KB)."
   }
 }
