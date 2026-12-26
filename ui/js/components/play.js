@@ -1,5 +1,6 @@
+import { el } from "../dom.js";
 import { invoke, pickFile } from "../tauri.js";
-import { ask, call, toast } from "../ui.js";
+import { ask, call, openDialog, toast } from "../ui.js";
 import { t } from "../i18n.js";
 
 export const LAUNCHERS = {
@@ -31,6 +32,50 @@ export async function locateTool(launcher) {
   }
   await call("set_tool_path", { launcher, path });
   return true;
+}
+
+export async function setUpTool(launcher) {
+  if (launcher !== "le") {
+    return locateTool(launcher);
+  }
+  const pick = await openDialog({
+    title: "Locale Emulator",
+    body: el(
+      "p",
+      { class: "muted" },
+      "Shiori can download Locale Emulator for you (150 KB, from its official GitHub page). Or locate LEProc.exe if you already have it.",
+    ),
+    actions: [
+      { label: "Cancel", kind: "secondary", value: null },
+      { label: "Locate…", kind: "secondary", value: "locate" },
+      { label: "Download", value: "download" },
+    ],
+  });
+  if (pick === "locate") {
+    return locateTool(launcher);
+  }
+  return pick === "download" && !!(await downloadLocaleEmulator());
+}
+
+export async function downloadLocaleEmulator() {
+  toast("Downloading Locale Emulator…");
+  try {
+    const path = await call("install_locale_emulator");
+    toast("Locale Emulator is ready ✓");
+    return path;
+  } catch {
+    return "";
+  }
+}
+
+async function findTool(launcher) {
+  if (launcher === "le") {
+    return setUpTool(launcher);
+  }
+  const tool = LAUNCHERS[launcher];
+  const message = t("{tool} ({exe}) wasn't found. Locate it?", { tool: tool.label, exe: tool.exe });
+  const locate = await ask("Play", message, { yes: "Locate…" });
+  return locate && (await locateTool(launcher));
 }
 
 export async function playGame(key) {
@@ -78,12 +123,7 @@ async function launchFailed(key, error) {
   }
 
   if (error?.kind === "ToolMissing") {
-    const tool = LAUNCHERS[error.detail];
-    const message = t("{tool} ({exe}) wasn't found. Locate it?", { tool: tool.label, exe: tool.exe });
-    const locate = await ask("Play", message, {
-      yes: "Locate…",
-    });
-    if (locate && (await locateTool(error.detail))) {
+    if (await findTool(error.detail)) {
       await playGame(key);
     }
     return;

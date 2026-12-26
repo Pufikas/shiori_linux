@@ -1,15 +1,26 @@
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
+use zip::ZipArchive;
 
 use crate::config::Config;
+use crate::download::{self, Download};
 use crate::shell;
 use crate::steam;
 
 pub const NORMAL: &str = "";
 pub const LOCALE_EMULATOR: &str = "le";
 pub const NTLEA: &str = "ntlea";
+
+const LOCALE_EMULATOR_ZIP: Download = Download {
+    url: "https://github.com/xupefei/Locale-Emulator/releases/download/v2.5.0.1/Locale.Emulator.2.5.0.1.zip",
+    sha256: "808ff584426d52cc775ad6406da00622f454be95bd4c8fbca42eef4b7235ad5c",
+    size: 154_135,
+};
+const COULD_NOT_DOWNLOAD: &str = "Couldn't download Locale Emulator. Check your connection, or locate LEProc.exe yourself.";
 
 pub fn tool_setting(launcher: &str) -> &'static str {
     match launcher {
@@ -23,6 +34,35 @@ pub fn tool_path(cfg: &Config, launcher: &str) -> Option<PathBuf> {
     let path = cfg.str(tool_setting(launcher));
     let path = PathBuf::from(path.trim());
     path.is_file().then_some(path)
+}
+
+pub fn install_locale_emulator(data_dir: &Path) -> Result<PathBuf, String> {
+    let dir = data_dir.join("tools").join("Locale Emulator");
+    let exe = dir.join("LEProc.exe");
+    if exe.is_file() {
+        return Ok(exe);
+    }
+    fetch_locale_emulator(&dir).map_err(|error| {
+        eprintln!("the Locale Emulator download failed: {error}");
+        COULD_NOT_DOWNLOAD.to_string()
+    })?;
+    Ok(exe)
+}
+
+fn fetch_locale_emulator(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let archive = dir.join("Locale Emulator.zip.part");
+    let client = download::client()?;
+    download::fetch(&client, &LOCALE_EMULATOR_ZIP, &archive, &AtomicBool::new(false), |_| {})?;
+    let unpacked = unpack(&archive, dir);
+    let _ = fs::remove_file(&archive);
+    unpacked
+}
+
+fn unpack(archive: &Path, dir: &Path) -> Result<(), String> {
+    let file = File::open(archive).map_err(|e| e.to_string())?;
+    let mut zip = ZipArchive::new(file).map_err(|e| e.to_string())?;
+    zip.extract(dir).map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Serialize)]
@@ -90,5 +130,17 @@ mod tests {
         assert_eq!(launch_exe(&entry(&launcher)), launcher);
         assert_eq!(launch_exe(&entry("")), r"C:\Games\Iroseka\engine\engine.exe");
         assert_eq!(launch_exe(&entry(r"C:\gone\launcher.exe")), r"C:\Games\Iroseka\engine\engine.exe");
+    }
+
+    #[test]
+    #[ignore = "downloads Locale Emulator from GitHub"]
+    fn locale_emulator_downloads_and_unpacks() {
+        let dir = std::env::temp_dir().join(format!("shiori-le-{}", std::process::id()));
+        let exe = install_locale_emulator(&dir).unwrap();
+        assert!(exe.is_file());
+        assert!(exe.with_file_name("LoaderDll.dll").is_file());
+        assert!(exe.with_file_name("LocaleEmulator.dll").is_file());
+        assert!(!exe.with_file_name("Locale Emulator.zip.part").exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

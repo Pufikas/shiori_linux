@@ -28,7 +28,7 @@ import {
   secret,
   stepRow,
 } from "../components/walkthrough.js";
-import { LAUNCHERS, createShortcut, locateGame, locateTool, playGame } from "../components/play.js";
+import { LAUNCHERS, createShortcut, locateGame, playGame, setUpTool } from "../components/play.js";
 import { chooseFolder, collectionList, newCollection } from "../components/collections.js";
 import { language, t } from "../i18n.js";
 
@@ -411,7 +411,7 @@ function renderLauncher(entry) {
   const launcher = entry.launcher in LAUNCHERS ? entry.launcher : "";
 
   choose(part("launcher"), launcher, async (value) => {
-    if (value && !toolIsSet(value) && !(await locateTool(value))) {
+    if (value && !toolIsSet(value) && !(await setUpTool(value))) {
       part("launcher").value = launcher;
       return;
     }

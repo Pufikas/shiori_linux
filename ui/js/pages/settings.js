@@ -14,6 +14,7 @@ import { communityTab, warmCommunity } from "../components/community-tab.js";
 import { defaultReleaseMedium } from "../release-filters.js";
 import { pullFromVndb } from "../components/vndb-pull.js";
 import { previewCloud } from "../components/cloud-preview.js";
+import { downloadLocaleEmulator } from "../components/play.js";
 
 const TEMPLATE = await template("settings");
 
@@ -890,9 +891,27 @@ function localeSection() {
       "For VNs that show garbled text or won't start: pick “Launch with” on a game's page in the " +
         "Library, and Play starts it through one of these.",
     ),
-    stacked("Locale Emulator  (LEProc.exe)", pathRow("locale_emulator_path", { title: "Locate LEProc.exe", filters: exe("LEProc.exe") })),
+    stacked(
+      "Locale Emulator  (LEProc.exe)",
+      localeEmulatorRow(pathRow("locale_emulator_path", { title: "Locate LEProc.exe", filters: exe("LEProc.exe") })),
+      "Don't have it? Download gets it from its official GitHub page (150 KB).",
+    ),
     stacked("NTLEA  (ntleas.exe)", pathRow("ntlea_path", { title: "Locate ntleas.exe", filters: exe("ntleas.exe") })),
   ];
+}
+
+function localeEmulatorRow(row) {
+  const download = el("button", { class: "btn secondary" }, "Download");
+  download.onclick = async () => {
+    download.disabled = true;
+    const path = await downloadLocaleEmulator();
+    if (path) {
+      row.querySelector("input").value = path;
+    }
+    download.disabled = false;
+  };
+  row.append(download);
+  return row;
 }
 
 function appSection() {

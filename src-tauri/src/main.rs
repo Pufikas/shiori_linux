@@ -317,6 +317,7 @@ fn main() {
             commands::library::recommendations,
             commands::library::set_game_path,
             commands::library::set_tool_path,
+            commands::library::install_locale_emulator,
             commands::library::play_game,
             commands::library::create_shortcut,
             commands::library::get_vote,

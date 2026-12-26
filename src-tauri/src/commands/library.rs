@@ -667,6 +667,14 @@ pub fn set_tool_path(shared: SharedState, launcher: String, path: String) -> Res
 }
 
 #[tauri::command(async)]
+pub fn install_locale_emulator(shared: SharedState) -> Result<String, String> {
+    let exe = launcher::install_locale_emulator(&shared.data_dir)?;
+    let path = exe.to_string_lossy().to_string();
+    set_tool_path(shared, launcher::LOCALE_EMULATOR.into(), path.clone())?;
+    Ok(path)
+}
+
+#[tauri::command(async)]
 pub fn create_shortcut(shared: SharedState, key: String) -> Result<String, LaunchError> {
     let (entry, titles) = {
         let cfg = shared.config.lock().unwrap();
