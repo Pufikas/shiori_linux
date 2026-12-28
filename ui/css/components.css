@@ -173,8 +173,63 @@ textarea {
 }
 
 input[type="range"] {
-  accent-color: var(--accent);
+  --fill: 0%;
+  -webkit-appearance: none;
+  appearance: none;
   width: 170px;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--fill),
+    color-mix(in srgb, var(--text) 16%, transparent) var(--fill)
+  );
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin-top: -5.5px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+input[type="range"]:focus-visible {
+  outline: none;
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 input[type="color"] {
@@ -1329,4 +1384,69 @@ button.chip:hover,
   .cprev-tiles {
     grid-template-columns: 1fr;
   }
+}
+
+.glide {
+  position: relative;
+}
+
+.glide > button {
+  position: relative;
+  z-index: 1;
+}
+
+.glide-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.glide-bar.shown {
+  opacity: 1;
+}
+
+.glide-bar.ready {
+  transition:
+    transform 0.38s var(--ease),
+    width 0.38s var(--ease),
+    height 0.38s var(--ease),
+    opacity 0.2s;
+}
+
+.glide-bar.glide-pill {
+  border-radius: 6px;
+  background: var(--selected);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--selected) 35%, transparent);
+}
+
+.glide-bar.glide-line {
+  top: auto;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.tabs > .glide-bar.glide-line {
+  bottom: -1px;
+}
+
+.seg.glide > button.on,
+.settings-tabs.glide > button.on {
+  background: transparent;
+}
+
+.game-tabs.glide > button.on,
+.tabs.glide > button.on {
+  border-bottom-color: transparent;
+}
+
+.settings-tabs > .glide-bar.glide-pill {
+  border-radius: 8px;
+  background: var(--accent-soft);
+  box-shadow: none;
 }

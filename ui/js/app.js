@@ -14,6 +14,8 @@ import { COMMUNITY_URL } from "./links.js";
 import { watchNewVns } from "./components/new-vn.js";
 import { welcome } from "./components/welcome.js";
 import { loadLanguage, t, translateTree } from "./i18n.js";
+import "./components/glide.js";
+import "./components/range.js";
 
 import "./pages/home.js";
 import "./pages/cover.js";
