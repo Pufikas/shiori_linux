@@ -143,3 +143,69 @@
 .guide-result:hover {
   background: var(--surface-hover);
 }
+
+.guide-tabs button.finished:not(.on) {
+  border-color: var(--accent);
+}
+
+.guide-tabs button.finished::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 2px;
+}
+
+.guide-tabs button.finished:not(.on)::before {
+  background: var(--accent);
+}
+
+.guide-route-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.guide-route-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.guide-route-meter {
+  width: 120px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+
+.guide-route-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.guide-route-done {
+  margin-left: auto;
+}
+
+.guide-route-done.on {
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.guide-route-done.on:hover {
+  background: var(--surface-alt);
+}

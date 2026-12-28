@@ -24,6 +24,8 @@ import {
   nextChoice,
   raw,
   routeArt,
+  routeCount,
+  routeId,
   say,
   secret,
   stepRow,
@@ -1043,6 +1045,32 @@ function guideNote(english) {
   return "From Seiya-Saiga, translated by Google. Hover a line to see the Japanese.";
 }
 
+function routeBar(count) {
+  const routes = routeCount(guide);
+  const finished = guide.done.includes(routeId(guide.route));
+  const ready = !finished && count.total > 0 && count.done === count.total;
+  return el(
+    "div",
+    { class: "guide-route-bar" },
+    routes.total > 1 &&
+      el(
+        "div",
+        { class: "guide-route-progress" },
+        el("span", {}, t("{done}/{total} routes finished", routes)),
+        el("div", { class: "guide-route-meter" }, el("i", { style: `width:${(routes.done / routes.total) * 100}%` })),
+      ),
+    el(
+      "button",
+      {
+        class: `btn small guide-route-done${finished ? " on" : ready ? "" : " secondary"}`,
+        "aria-pressed": String(finished),
+        onclick: () => markGuide(routeId(guide.route), !finished),
+      },
+      finished ? "Route finished" : "Mark this route as finished",
+    ),
+  );
+}
+
 function renderGuide() {
   const box = part("guide");
   const spoilers = !!store.settings.walkthrough_spoilers;
@@ -1092,7 +1120,10 @@ function renderGuide() {
     guide.routes.map((route, i) =>
       el(
         "button",
-        { class: i === guide.route ? "on" : "", onclick: () => i !== guide.route && pickRoute(i) },
+        {
+          class: `${i === guide.route ? "on" : ""}${guide.done.includes(routeId(i)) ? " finished" : ""}`,
+          onclick: () => i !== guide.route && pickRoute(i),
+        },
         secret("span", {}, say(guide, route.name, english), !spoilers && i !== guide.route),
       ),
     ),
@@ -1137,6 +1168,7 @@ function renderGuide() {
     ...[
       el("div", { class: "guide-head" }, el("p", { class: "hint-text" }, guideNote(english)), sourcePicker()),
       tabs,
+      routeBar(count),
       routeArt(route),
       steps,
       footer,

@@ -98,6 +98,20 @@ export function choiceCount(saved, route = saved.route) {
   };
 }
 
+export const routeId = (route) => `route:${route}`;
+
+export function routeCount(saved) {
+  const total = saved.routes?.length || 0;
+  const done = new Set(saved.done);
+  let finished = 0;
+  for (let i = 0; i < total; i += 1) {
+    if (done.has(routeId(i))) {
+      finished += 1;
+    }
+  }
+  return { total, done: finished };
+}
+
 export function stepRow(saved, routeIndex, index, { spoilers, english, onMark, current }) {
   const step = saved.routes[routeIndex].steps[index];
   const id = stepId(routeIndex, index);

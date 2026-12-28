@@ -213,6 +213,10 @@ body.balloon-window.right {
   max-width: 250px;
 }
 
+.guide-route-name.finished {
+  color: var(--accent);
+}
+
 .guide-overlay .guide-steps {
   flex: 1;
   min-height: 0;

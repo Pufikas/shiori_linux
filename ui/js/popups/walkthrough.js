@@ -7,6 +7,7 @@ import {
   nextChoice,
   raw,
   routeArt,
+  routeId,
   say,
   secret,
   stepId,
@@ -153,11 +154,17 @@ function paint() {
   const current = saved.routes[saved.route];
   const next = nextChoice(saved);
   const count = choiceCount(saved);
+  const finished = saved.done.includes(routeId(saved.route));
   const nav = el(
     "div",
     { class: "guide-route" },
     el("button", { onclick: () => route(-1), title: "Previous route" }, "‹"),
-    secret("span", { class: "guide-route-name" }, say(saved, current.name, english), false),
+    secret(
+      "span",
+      { class: `guide-route-name${finished ? " finished" : ""}` },
+      say(saved, current.name, english),
+      false,
+    ),
     el("button", { onclick: () => route(1), title: "Next route" }, "›"),
     el("span", { class: "muted" }, `${count.done}/${count.total}`),
   );
@@ -189,7 +196,11 @@ function paint() {
       header(nav),
       routeArt(current),
       next < 0
-        ? el("p", { class: "muted guide-done" }, "Every choice of this route is ticked.")
+        ? el(
+            "p",
+            { class: "muted guide-done" },
+            finished ? "Route finished" : "Every choice of this route is ticked.",
+          )
         : el("div", { class: "guide-steps" }, rows),
       el(
         "div",
@@ -208,6 +219,13 @@ function paint() {
             "button",
             { class: "btn small", onclick: () => mark(stepId(saved.route, next), true) },
             "Done",
+          ),
+        next < 0 &&
+          !finished &&
+          el(
+            "button",
+            { class: "btn small", onclick: () => mark(routeId(saved.route), true) },
+            "Mark this route as finished",
           ),
       ),
     ].filter(Boolean),
