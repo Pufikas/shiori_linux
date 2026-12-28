@@ -61,7 +61,7 @@ export async function downloadLocaleEmulator() {
   toast("Downloading Locale Emulator…");
   try {
     const path = await call("install_locale_emulator");
-    toast("Locale Emulator is ready ✓");
+    toast("Locale Emulator is ready");
     return path;
   } catch {
     return "";

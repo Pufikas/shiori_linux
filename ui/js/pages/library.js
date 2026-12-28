@@ -597,7 +597,7 @@ async function addVn() {
         status,
       });
       const already = games.some((game) => game.key === key);
-      button.textContent = t(already ? "Already in your library" : "Added ✓");
+      button.textContent = t(already ? "Already in your library" : "Added");
     } catch {
       button.disabled = false;
     }

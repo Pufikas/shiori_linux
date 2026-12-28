@@ -424,7 +424,7 @@ async function saveVote() {
   try {
     await invoke("set_vote", { key, vote });
     game.entry.vndb_vote = vote || 0;
-    part("vote-state").textContent = t("Saved on VNDB ✓");
+    part("vote-state").textContent = t("Saved on VNDB");
   } catch (error) {
     part("vote-state").textContent = String(error);
     renderVote(game.entry);
@@ -829,7 +829,7 @@ function renderCollections(entry) {
   const mine = entry.collections || [];
   const chips = collectionList().map((collection) => {
     const on = mine.includes(collection.id);
-    const chip = el("button", { class: `chip${on ? " accent" : ""}`, title: on ? "Remove from this collection" : "Add to this collection" }, on ? `✓ ${collection.name}` : collection.name);
+    const chip = el("button", { class: `chip${on ? " accent" : ""}`, title: on ? "Remove from this collection" : "Add to this collection" }, collection.name);
     chip.onclick = () =>
       call("set_game_collections", {
         key,

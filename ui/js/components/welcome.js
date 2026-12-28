@@ -19,7 +19,7 @@ function discordLine() {
     const ok = !!store.status.discord_ok;
     line.className = ok ? "ok-text" : "muted";
     line.textContent = ok
-      ? t("Connected to Discord ✓")
+      ? t("Connected to Discord")
       : t("Open the Discord app (not the website). It connects by itself.");
   };
   render();

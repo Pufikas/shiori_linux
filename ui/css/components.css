@@ -379,9 +379,9 @@ input[type="color"] {
   background: var(--surface-hover);
 }
 
-.menu button.on::after {
-  content: "✓";
+.menu button.on {
   color: var(--accent);
+  font-weight: 650;
 }
 
 .toggle {
