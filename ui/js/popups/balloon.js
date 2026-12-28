@@ -1,6 +1,6 @@
 import { invoke, listen } from "../tauri.js";
 import { followTheme } from "./theme.js";
-import { applyBalloon, balloonStyle, playBalloon } from "../balloon-style.js";
+import { applyBalloon, balloonStyle, playBalloon, pointBalloon } from "../balloon-style.js";
 
 const balloon = document.getElementById("balloon");
 const words = document.getElementById("balloon-text");
@@ -13,7 +13,7 @@ async function say({ text, mascot } = {}) {
   speaker = mascot || null;
   const look = balloonStyle(settings, speaker);
   applyBalloon(balloon, look);
-  balloon.classList.remove("shown", "to-right", "enter");
+  balloon.classList.remove("shown", "to-right", "enter", "tail-down", "tail-up");
   balloon.style.removeProperty("width");
   balloon.style.removeProperty("height");
   clearInterval(balloon._typing);
@@ -23,20 +23,21 @@ async function say({ text, mascot } = {}) {
   }
   await document.fonts.ready;
 
+  const anchor = Array.isArray(look.pos) ? look.pos : null;
+  pointBalloon(balloon, "left", anchor);
   const style = getComputedStyle(balloon);
   const marginX = parseFloat(style.marginLeft) + parseFloat(style.marginRight);
   const marginY = parseFloat(style.marginTop) + parseFloat(style.marginBottom);
   const scale = window.devicePixelRatio || 1;
-  const width = Math.ceil((balloon.offsetWidth + marginX + 4) * scale);
-  const height = Math.ceil((balloon.offsetHeight + marginY + 4) * scale);
+  const width = Math.ceil((balloon.offsetWidth + marginX + 12) * scale);
+  const height = Math.ceil((balloon.offsetHeight + marginY + 12) * scale);
 
-  const anchor = Array.isArray(look.pos) ? look.pos : null;
   const side = await invoke("place_balloon", { width, height, anchor });
   if (mine !== saying) {
     return;
   }
   document.body.classList.toggle("right", side === "right");
-  balloon.classList.toggle("to-right", side === "right");
+  pointBalloon(balloon, side, anchor);
   requestAnimationFrame(() => {
     balloon.classList.add("shown");
     playBalloon(balloon, words, text, look);

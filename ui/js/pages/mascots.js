@@ -14,6 +14,7 @@ import {
   BALLOON_PRESETS,
   balloonStyle,
   playBalloon,
+  pointBalloon,
 } from "../balloon-style.js";
 import { isLinux } from "../os.js";
 
@@ -533,7 +534,7 @@ function folderBar(folder, inside) {
     load();
   };
 
-  const remove = el("button", { class: "btn danger small" });
+  const remove = el("button", { class: "btn danger small", title: t("The mascots inside go back to the main page.") });
   confirmButton(remove, "Delete folder", async () => {
     openFolder = null;
     await saveFolders(folders().filter((entry) => entry.id !== folder.id));
@@ -553,8 +554,7 @@ function folderBar(folder, inside) {
 
   return [
     back,
-    name,
-    el("span", { class: "muted small-text" }, "The mascots inside go back to the main page."),
+    el("label", { class: "mascot-folder-title" }, folderIcon(), name),
     all,
     remove,
     others.length ? el("div", { class: "mascot-folder-chips" }, ...others) : null,
@@ -680,6 +680,7 @@ const STUDIO_BACKGROUNDS = [
   ["checker", "Checkered"],
   ["dark", "Dark"],
   ["light", "Light"],
+  ["desktop", "Desktop"],
 ];
 
 function strokeIcon(d) {
@@ -705,6 +706,7 @@ function mascotSettings(item, personalities) {
     let areas = new Map();
     let base = null;
     let shape = null;
+    let swapping = false;
     const areaOf = (sprite) => {
       const key = sprite || "";
       if (!areas.has(key)) {
@@ -818,8 +820,126 @@ function mascotSettings(item, personalities) {
       layout();
       firstFit();
       requestAnimationFrame(placeBubble);
+      if (swapping) {
+        swapping = false;
+        animateSwap();
+      }
     };
     picture.addEventListener("load", measure);
+
+    const SWAPS = ["hop", "swap-dissolve", "swap-bounce", "swap-pop"];
+    const animateSwap = () => {
+      picture.classList.remove(...SWAPS);
+      const effect = store.settings.mascot_sprite_effects?.[item.id] || "dissolve";
+      if (effect === "none") {
+        return;
+      }
+      void picture.offsetWidth;
+      picture.classList.add(`swap-${effect}`);
+    };
+    picture.addEventListener("animationend", () => picture.classList.remove(...SWAPS));
+    const swapPicture = (path) => {
+      const src = path ? fileUrl(path) : pictureOf(item);
+      if (path) {
+        picture.dataset.sprite = path;
+      } else {
+        delete picture.dataset.sprite;
+      }
+      if (picture.getAttribute("src") === src) {
+        animateSwap();
+        return;
+      }
+      swapping = true;
+      picture.src = src;
+    };
+
+    let pinned = null;
+    let onPinChange = () => {};
+    let media = { voices: {}, sprites: {} };
+    let stripItems = [];
+    const viewingName = el("span", { class: "studio-viewing-name" });
+    const viewingBack = el(
+      "button",
+      { class: "studio-viewing-back", title: "Back to its usual look", "aria-label": "Back to its usual look" },
+      "✕",
+    );
+    const viewing = el("div", { class: "studio-viewing", hidden: true }, viewingName, viewingBack);
+    const strip = el("div", { class: "studio-strip", hidden: true });
+    const stripLabel = (entry) => (entry.path ? `${t(momentLabel(entry.moment))} · ${entry.index + 1}` : t("Usual look"));
+    const paintStrip = () => {
+      for (const node of strip.children) {
+        const on = (node.dataset.path || "") === (pinned?.path || "");
+        node.classList.toggle("on", on);
+        if (on && strip.scrollWidth > strip.clientWidth) {
+          node.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+        }
+      }
+    };
+    const pin = (entry) => {
+      pinned = entry?.path ? entry : null;
+      viewing.hidden = !pinned;
+      if (pinned) {
+        viewingName.textContent = stripLabel(pinned);
+      }
+      paintStrip();
+      onPinChange();
+      if (!talkTimer && (picture.dataset.sprite || "") !== (pinned?.path || "")) {
+        swapPicture(pinned?.path || null);
+      }
+    };
+    viewingBack.onclick = () => pin(null);
+    const renderStrip = () => {
+      stripItems = [{ path: "", moment: "", index: 0 }];
+      for (const [moment] of VOICE_MOMENTS) {
+        (media.sprites?.[moment] || []).forEach((path, index) => stripItems.push({ path, moment, index }));
+      }
+      strip.hidden = stripItems.length < 2;
+      strip.replaceChildren(
+        ...stripItems.map((entry) => {
+          const label = stripLabel(entry);
+          const button = el(
+            "button",
+            { class: "strip-item", "data-path": entry.path, title: label, "aria-label": label },
+            el(
+              "span",
+              { class: "strip-pic" },
+              el("img", { src: entry.path ? fileUrl(entry.path) : pictureOf(item), alt: "", draggable: "false", loading: "lazy" }),
+            ),
+            el("span", { class: "strip-name" }, entry.path ? `${entry.index + 1} · ${t(momentLabel(entry.moment))}` : label),
+          );
+          button.onclick = () => pin(entry.path ? entry : null);
+          return button;
+        }),
+      );
+      paintStrip();
+    };
+    const stepStrip = (step) => {
+      if (stripItems.length < 2) {
+        return;
+      }
+      const at = stripItems.findIndex((entry) => entry.path === (pinned?.path || ""));
+      const next = stripItems[(Math.max(0, at) + step + stripItems.length) % stripItems.length];
+      pin(next.path ? next : null);
+    };
+    const loadMedia = async () => {
+      const [voices, sprites] = await Promise.all([
+        call("mascot_voices", { id: item.id }),
+        call("mascot_sprites", { id: item.id }),
+      ]);
+      media = { voices: voices || {}, sprites: sprites || {} };
+      if (pinned && !Object.values(media.sprites).flat().includes(pinned.path)) {
+        pin(null);
+      }
+      renderStrip();
+      return media;
+    };
+    const studioHooks = {
+      reload: loadMedia,
+      pin,
+      pinned: () => pinned,
+      onPinned: (fn) => (onPinChange = fn),
+      replay: animateSwap,
+    };
 
     const zoomOut = el("button", { class: "studio-tool-btn", title: "Zoom out" }, "−");
     zoomOut.onclick = () => setZoom(zoom / 1.2);
@@ -913,24 +1033,20 @@ function mascotSettings(item, personalities) {
       bubble.style.removeProperty("width");
       bubble.style.removeProperty("height");
       words.textContent = sampleText;
-      if (picture.dataset.sprite) {
-        delete picture.dataset.sprite;
-        picture.src = pictureOf(item);
+      if ((picture.dataset.sprite || "") !== (pinned?.path || "")) {
+        swapPicture(pinned?.path || null);
       }
       requestAnimationFrame(placeBubble);
     };
     const playLine = (line) => {
       clearTimeout(talkTimer);
       studio.classList.add("talking");
-      picture.classList.remove("hop");
-      void picture.offsetWidth;
-      picture.classList.add("hop");
-      if (line.sprite) {
-        picture.dataset.sprite = line.sprite;
-        picture.src = fileUrl(line.sprite);
-      } else if (picture.dataset.sprite) {
-        delete picture.dataset.sprite;
-        picture.src = pictureOf(item);
+      if ((line.sprite || "") !== (picture.dataset.sprite || "")) {
+        swapPicture(line.sprite || null);
+      } else {
+        picture.classList.remove(...SWAPS);
+        void picture.offsetWidth;
+        picture.classList.add("hop");
       }
       playBalloon(bubble, words, line.text, draft);
       requestAnimationFrame(placeBubble);
@@ -966,7 +1082,7 @@ function mascotSettings(item, personalities) {
         clearTimeout(bubbleTimer);
         writeBubble();
       }
-      preview?.pause();
+      stopPreview();
       clearTimeout(talkTimer);
       studio.close();
     };
@@ -1003,8 +1119,11 @@ function mascotSettings(item, personalities) {
           pictureChanged: () => {
             areas = new Map();
             base = null;
+            pinned = null;
+            viewing.hidden = true;
             delete picture.dataset.sprite;
             picture.src = pictureOf(item);
+            renderStrip();
           },
           removed: close,
         }),
@@ -1034,7 +1153,7 @@ function mascotSettings(item, personalities) {
           placeBubble,
           onMoved: (fn) => (onBubbleMoved = fn),
         }),
-      voices: () => voicesPanel(item),
+      voices: () => voicesPanel(item, studioHooks),
       preview: () => previewPanel(item, playLine),
     };
 
@@ -1044,7 +1163,8 @@ function mascotSettings(item, personalities) {
       railButtons.forEach((button) => button.classList.toggle("on", button.dataset.tool === key));
       panelTitle.textContent = t(STUDIO_TOOLS.find(([id]) => id === key)[1]);
       onBubbleMoved = () => {};
-      preview?.pause();
+      onPinChange = () => {};
+      stopPreview();
       stopTalking();
       panelBody.replaceChildren(panels[key]());
       panelBody.scrollTop = 0;
@@ -1053,11 +1173,25 @@ function mascotSettings(item, personalities) {
 
     studio.append(
       topbar,
-      el("div", { class: "studio-body" }, rail, el("div", { class: "studio-work" }, canvas, zoomBar), panel),
+      el(
+        "div",
+        { class: "studio-body" },
+        rail,
+        el("div", { class: "studio-work" }, el("div", { class: "studio-view" }, canvas, zoomBar, viewing), strip),
+        panel,
+      ),
     );
 
     studio.addEventListener("keydown", (event) => {
-      if (!(event.ctrlKey || event.metaKey) || event.target.closest("input, textarea, select")) {
+      if (event.target.closest("input, textarea, select")) {
+        return;
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        stepStrip(event.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey)) {
         return;
       }
       const actions = { "0": fit, "1": () => setZoom(1), "=": () => setZoom(zoom * 1.2), "+": () => setZoom(zoom * 1.2), "-": () => setZoom(zoom / 1.2) };
@@ -1082,6 +1216,7 @@ function mascotSettings(item, personalities) {
     pick(tool);
     paintZoom();
     firstFit();
+    loadMedia();
   });
 }
 
@@ -1446,12 +1581,54 @@ const fileName = (path) => path.split(/[\\/]/).pop();
 const mascotVolume = (id) => store.settings.mascot_voice_volumes?.[id] ?? 100;
 
 let preview = null;
-function playPreview(path, id) {
-  preview?.pause();
-  preview = new Audio(fileUrl(path));
-  preview.volume = ((store.settings.mascot_voice_volume ?? 80) / 100) * (mascotVolume(id) / 100);
-  preview.play().catch(() => {});
+let playing = null;
+
+function idleSound() {
+  if (!playing) {
+    return;
+  }
+  const { ui } = playing;
+  playing = null;
+  if (ui) {
+    ui.row.classList.remove("playing");
+    ui.bar.style.width = "0%";
+  }
 }
+
+function playPreview(path, id, ui = null) {
+  preview?.pause();
+  idleSound();
+  const audio = new Audio(fileUrl(path));
+  audio.volume = ((store.settings.mascot_voice_volume ?? 80) / 100) * (mascotVolume(id) / 100);
+  preview = audio;
+  playing = { path, ui, audio };
+  if (ui) {
+    ui.row.classList.add("playing");
+    const tick = () => {
+      if (playing?.audio !== audio) {
+        return;
+      }
+      if (audio.paused || audio.ended) {
+        idleSound();
+        return;
+      }
+      ui.bar.style.width = `${audio.duration ? (audio.currentTime / audio.duration) * 100 : 0}%`;
+      requestAnimationFrame(tick);
+    };
+    audio.addEventListener("playing", () => requestAnimationFrame(tick), { once: true });
+  }
+  audio.play().catch(() => idleSound());
+}
+
+function stopPreview() {
+  preview?.pause();
+  idleSound();
+}
+
+const clockOf = (seconds) =>
+  Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}` : "";
+
+const momentLabel = (moment) => VOICE_MOMENTS.find(([key]) => key === moment)?.[1] || moment;
 
 function voiceVolume(item) {
   const range = el("input", { type: "range", min: 0, max: 100, step: 5, value: mascotVolume(item.id) });
@@ -1479,7 +1656,7 @@ const SPRITE_EFFECTS = [
   ["none", "None"],
 ];
 
-function spriteEffect(item) {
+function spriteEffect(item, replay) {
   const current = store.settings.mascot_sprite_effects?.[item.id] || "dissolve";
   const select = el(
     "select",
@@ -1489,29 +1666,83 @@ function spriteEffect(item) {
   select.onchange = async () => {
     await call("set_mascot_sprite_effect", { id: item.id, effect: select.value });
     store.settings.mascot_sprite_effects = { ...(store.settings.mascot_sprite_effects || {}), [item.id]: select.value };
+    replay();
   };
-  return el("div", { class: "field" }, el("span", {}, "Picture change"), select);
+  const again = el("button", { class: "btn secondary small", title: "Replay", "aria-label": "Replay" }, "▶");
+  again.onclick = replay;
+  return el("div", { class: "field" }, el("span", {}, "Picture change"), el("div", { class: "row" }, again, select));
 }
 
 function previewPanel(item, playLine) {
   const next = {};
+  let auto = null;
+  const all = el("button", { class: "btn small preview-all" });
+  const paintAll = () => {
+    all.textContent = t(auto ? "Stop" : "Play them all");
+    all.classList.toggle("secondary", !!auto);
+  };
+  const stopAuto = () => {
+    auto = null;
+    paintAll();
+  };
+
   const rows = VOICE_MOMENTS.map(([moment, label]) => {
     const count = el("span", { class: "muted small-text preview-count" });
-    const play = el("button", { class: "btn secondary small", title: "Play the next line" }, "▶");
-    play.onclick = async () => {
+    const said = el("div", { class: "preview-said", hidden: true });
+    const play = el("button", { class: "preview-play", title: "Play the next line", "aria-label": "Play the next line" });
+    const row = el(
+      "div",
+      { class: "preview-row" },
+      play,
+      el("div", { class: "preview-main" }, el("b", {}, label), said),
+      count,
+    );
+    const run = async (quiet) => {
       play.disabled = true;
       try {
-        const line = await call("preview_mascot_line", { id: item.id, event: moment, index: next[moment] || 0 });
+        const line = await (quiet ? invoke : call)("preview_mascot_line", { id: item.id, event: moment, index: next[moment] || 0 });
         next[moment] = line.index + 1;
         count.textContent = `${line.index + 1}/${line.count}`;
+        said.textContent = line.text;
+        said.hidden = false;
+        rows.forEach((entry) => entry.row.classList.toggle("on", entry.row === row));
         playLine(line);
-      } catch {
+        return line;
       } finally {
         play.disabled = false;
       }
     };
-    return el("div", { class: "preview-row" }, play, el("span", {}, label), count);
+    play.onclick = () => {
+      stopAuto();
+      run(false).catch(() => {});
+    };
+    return { row, run };
   });
+
+  all.onclick = async () => {
+    if (auto) {
+      stopAuto();
+      return;
+    }
+    const mine = {};
+    auto = mine;
+    paintAll();
+    for (const entry of rows) {
+      if (auto !== mine || !all.isConnected) {
+        return;
+      }
+      const line = await entry.run(true).catch(() => null);
+      if (line) {
+        entry.row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        await new Promise((done) => setTimeout(done, 4200));
+      }
+    }
+    if (auto === mine) {
+      stopAuto();
+    }
+  };
+  paintAll();
+
   return el(
     "div",
     { class: "line-fields" },
@@ -1520,23 +1751,62 @@ function previewPanel(item, playLine) {
       { class: "muted small-text" },
       "Each click shows the next line with its bubble, picture and voice, so you can check them one by one.",
     ),
-    el("div", { class: "preview-rows" }, ...rows),
+    el("div", { class: "row" }, all),
+    el("div", { class: "preview-rows" }, ...rows.map((entry) => entry.row)),
   );
 }
 
-function voicesPanel(item) {
-  const body = el("div", { class: "line-fields" });
+function soundRow(path, number, item, onPlay) {
+  const play = el("button", { class: "sound-play", title: "Play", "aria-label": "Play" });
+  const bar = el("i");
+  const time = el("span", { class: "sound-time" });
+  const name = el("span", { class: "sound-name" });
+  name.textContent = fileName(path);
+  name.title = fileName(path);
+  const remove = el("button", { class: "media-remove", title: "Remove", "aria-label": "Remove" }, "✕");
+  const row = el(
+    "div",
+    { class: "sound-row" },
+    el("span", { class: "media-number" }, String(number)),
+    play,
+    el("div", { class: "sound-info" }, name, el("div", { class: "sound-bar" }, bar)),
+    time,
+    remove,
+  );
+  const probe = new Audio();
+  probe.preload = "metadata";
+  probe.onloadedmetadata = () => (time.textContent = clockOf(probe.duration));
+  probe.src = fileUrl(path);
+  play.onclick = () => {
+    if (playing?.path === path && preview && !preview.paused) {
+      stopPreview();
+      return;
+    }
+    playPreview(path, item.id, { row, bar });
+    onPlay();
+  };
+  return { row, remove };
+}
+
+function voicesPanel(item, studio) {
+  const body = el("div", { class: "line-fields voices-panel" });
   const volume = voiceVolume(item);
-  const effect = spriteEffect(item);
+  const effect = spriteEffect(item, studio.replay);
+  let thumbs = [];
+
+  const paintPinned = () => {
+    const path = studio.pinned()?.path || "";
+    thumbs.forEach((node) => node.classList.toggle("on", node.dataset.path === path));
+  };
+  studio.onPinned(paintPinned);
 
   const render = async () => {
-    const [voices, sprites] = await Promise.all([
-      call("mascot_voices", { id: item.id }),
-      call("mascot_sprites", { id: item.id }),
-    ]);
+    const { voices, sprites } = await studio.reload();
     const muted = store.settings.mascot_muted_moments?.[item.id] || [];
-    const rows = VOICE_MOMENTS.map(([moment, label]) => {
+    thumbs = [];
+    const cards = VOICE_MOMENTS.map(([moment, label]) => {
       const talks = el("input", { type: "checkbox", checked: !muted.includes(moment) });
+      const card = el("section", { class: `voice-moment ${talks.checked ? "" : "off"}` });
       talks.onchange = () => {
         const all = { ...(store.settings.mascot_muted_moments || {}) };
         const list = (all[item.id] || []).filter((m) => m !== moment);
@@ -1549,38 +1819,38 @@ function voicesPanel(item) {
           delete all[item.id];
         }
         store.settings.mascot_muted_moments = all;
-        row.classList.toggle("off", !talks.checked);
+        card.classList.toggle("off", !talks.checked);
         call("update_settings", { changes: { mascot_muted_moments: all } });
       };
-      const files = (voices[moment] || []).map((path) => {
-        const play = el("button", { class: "btn secondary small", title: "Play" }, "▶");
-        play.onclick = () => playPreview(path, item.id);
-        const remove = el("button", { class: "btn danger small", title: "Remove" }, "✕");
-        remove.onclick = async () => {
-          await call("remove_mascot_voice", { path });
-          render();
-        };
-        return el("div", { class: "voice-file" }, play, el("span", {}, fileName(path)), remove);
-      });
 
-      const add = el("button", { class: "btn secondary small" }, "Add a sound…");
-      add.onclick = async () => {
-        const path = await pickFile({ title: "Choose a sound", filters: AUDIO_FILTERS });
-        if (path) {
-          await call("add_mascot_voice", { id: item.id, event: moment, path });
-          render();
-        }
-      };
-
-      const pictures = (sprites?.[moment] || []).map((path) => {
-        const remove = el("button", { class: "sprite-remove", title: "Remove" }, "✕");
-        remove.onclick = async () => {
-          await call("remove_mascot_voice", { path });
-          render();
-        };
-        return el("div", { class: "sprite-thumb", title: fileName(path) }, el("img", { src: fileUrl(path), alt: "" }), remove);
-      });
-      const addPicture = el("button", { class: "btn secondary small" }, "Add a picture…");
+      const pictures = sprites?.[moment] || [];
+      const grid = el(
+        "div",
+        { class: "sprite-grid" },
+        ...pictures.map((path, index) => {
+          const open = el(
+            "button",
+            { class: "sprite-open", title: fileName(path), "aria-label": fileName(path) },
+            el("img", { src: fileUrl(path), alt: "", draggable: "false", loading: "lazy" }),
+          );
+          open.onclick = () => studio.pin({ path, moment, index });
+          const remove = el("button", { class: "media-remove", title: "Remove", "aria-label": "Remove" }, "✕");
+          remove.onclick = async () => {
+            await call("remove_mascot_voice", { path });
+            render();
+          };
+          const tile = el(
+            "div",
+            { class: "sprite-tile", "data-path": path },
+            open,
+            el("span", { class: "media-number" }, String(index + 1)),
+            remove,
+          );
+          thumbs.push(tile);
+          return tile;
+        }),
+      );
+      const addPicture = el("button", { class: "sprite-add", title: "Add a picture…", "aria-label": "Add a picture…" }, "+");
       addPicture.onclick = async () => {
         const path = await pickFile({ title: "Choose a picture", filters: MASCOT_IMAGE_FILTERS });
         if (path) {
@@ -1590,41 +1860,63 @@ function voicesPanel(item) {
           }
         }
       };
+      grid.append(addPicture);
 
-      const row = el(
-        "div",
-        { class: `voice-moment ${talks.checked ? "" : "off"}` },
+      const sounds = (voices[moment] || []).map((path, index) => {
+        const { row, remove } = soundRow(path, index + 1, item, () => {
+          if (pictures.length) {
+            const at = index % pictures.length;
+            studio.pin({ path: pictures[at], moment, index: at });
+          }
+        });
+        remove.onclick = async () => {
+          if (playing?.path === path) {
+            stopPreview();
+          }
+          await call("remove_mascot_voice", { path });
+          render();
+        };
+        return row;
+      });
+      const addSound = el("button", { class: "sound-add" }, "Add a sound…");
+      addSound.onclick = async () => {
+        const path = await pickFile({ title: "Choose a sound", filters: AUDIO_FILTERS });
+        if (path) {
+          await call("add_mascot_voice", { id: item.id, event: moment, path });
+          render();
+        }
+      };
+
+      card.append(
+        el(
+          "label",
+          { class: "voice-talks", title: "Untick so this mascot stays quiet here. The others talk instead." },
+          talks,
+          el("b", {}, label),
+        ),
+        el("div", { class: "media-label" }, "Pictures"),
+        grid,
+        el("div", { class: "media-label" }, "Sounds"),
         el(
           "div",
-          { class: "row" },
-          el("label", { class: "voice-talks", title: "Untick so this mascot stays quiet here. The others talk instead." }, talks, el("b", {}, label)),
-          el("div", { class: "row" }, add, addPicture),
+          { class: "sound-list" },
+          ...sounds,
+          sounds.length ? null : el("span", { class: "small-text muted" }, "No sound: it only shows the text."),
+          addSound,
         ),
-        files.length
-          ? el("div", { class: "voice-files" }, ...files)
-          : el("span", { class: "small-text muted" }, "No sound: it only shows the text."),
-        pictures.length ? el("div", { class: "sprite-thumbs" }, ...pictures) : null,
       );
-      return row;
+      return card;
     });
     body.replaceChildren(
       el(
         "p",
         { class: "muted small-text" },
-        "Sounds play with what the mascot says. When a moment has several lines, sounds go " +
-          "with the lines in order: the 1st sound (by file name) with the 1st line, and so on. " +
-          "Otherwise, one is picked at random.",
+        "Sounds and pictures go with the lines in order: the 1st with the 1st line, and so on. Click a picture to see it big.",
       ),
-      el(
-        "p",
-        { class: "muted small-text" },
-        "Pictures work the same way: the mascot shows the picture while the line is on screen, then goes back to its usual look.",
-      ),
-      el("p", { class: "muted small-text" }, "Untick a moment to keep this mascot quiet then: the others talk instead."),
-      volume,
-      effect,
-      ...rows,
+      el("div", { class: "voice-settings" }, volume, effect),
+      ...cards,
     );
+    paintPinned();
   };
 
   render();
@@ -1636,7 +1928,25 @@ const BALLOON_ANIM_NAMES = [
   ["fade", "Fade"],
   ["bounce", "Bounce"],
   ["slide", "Slide"],
+  ["zoom", "Zoom"],
+  ["drop", "Drop"],
+  ["jelly", "Jelly"],
+  ["flip", "Flip"],
   ["type", "Letter by letter"],
+];
+
+const BALLOON_IDLE_NAMES = [
+  ["none", "Still"],
+  ["float", "Float"],
+  ["pulse", "Pulse"],
+  ["sway", "Sway"],
+];
+
+const BALLOON_SHAPE_NAMES = [
+  ["bubble", "Bubble"],
+  ["pill", "Pill"],
+  ["thought", "Thought"],
+  ["sticker", "Sticker"],
 ];
 
 const BALLOON_FONT_NAMES = [
@@ -1667,7 +1977,7 @@ function sameStyle(a, b, keys = Object.keys(BALLOON_DEFAULT)) {
   return keys.every((key) => JSON.stringify(a[key] ?? null) === JSON.stringify(b[key] ?? null));
 }
 
-const LOOK_KEYS = Object.keys(BALLOON_DEFAULT).filter((key) => !["pos", "size", "anim"].includes(key));
+const LOOK_KEYS = Object.keys(BALLOON_DEFAULT).filter((key) => !["pos", "size", "anim", "idle", "shape"].includes(key));
 
 function pictureBox(img, stage) {
   const box = img.getBoundingClientRect();
@@ -1730,6 +2040,10 @@ function visibleArea(src) {
 }
 
 function draggableBubble(bubble, picture, stage, getPos, setPos) {
+  const guide = el("div", { class: "studio-guide", hidden: true });
+  stage.append(guide);
+  const round = (n) => Math.round(n * 1000) / 1000;
+
   const place = () => {
     const pic = pictureBox(picture, stage);
     const w = bubble.offsetWidth;
@@ -1755,7 +2069,10 @@ function draggableBubble(bubble, picture, stage, getPos, setPos) {
     y = Math.max(0, Math.min(y, stage.clientHeight - h));
     bubble.style.left = `${x}px`;
     bubble.style.top = `${y}px`;
-    bubble.classList.toggle("to-right", toRight);
+    pointBalloon(bubble, toRight ? "right" : "left", pos);
+    guide.style.left = `${pic.left + pic.width / 2}px`;
+    guide.style.top = `${pic.top}px`;
+    guide.style.height = `${pic.height}px`;
   };
 
   bubble.addEventListener("pointerdown", (event) => {
@@ -1766,15 +2083,25 @@ function draggableBubble(bubble, picture, stage, getPos, setPos) {
     const startY = event.clientY - bubble.offsetTop;
     const move = (e) => {
       const pic = pictureBox(picture, stage);
-      const x = Math.max(0, Math.min(e.clientX - startX, stage.clientWidth - bubble.offsetWidth));
-      const y = Math.max(0, Math.min(e.clientY - startY, stage.clientHeight - bubble.offsetHeight));
-      const before = (x + bubble.offsetWidth / 2 - pic.left) / pic.width < 0.5;
-      const edge = (x + (before ? bubble.offsetWidth : 0) - pic.left) / pic.width;
-      const cy = (y + bubble.offsetHeight / 2 - pic.top) / pic.height;
-      setPos([Math.round(edge * 1000) / 1000, Math.round(cy * 1000) / 1000, before ? 1 : -1]);
+      const w = bubble.offsetWidth;
+      const h = bubble.offsetHeight;
+      const x = Math.max(0, Math.min(e.clientX - startX, stage.clientWidth - w));
+      const y = Math.max(0, Math.min(e.clientY - startY, stage.clientHeight - h));
+      const cx = (x + w / 2 - pic.left) / pic.width;
+      const cy = round((y + h / 2 - pic.top) / pic.height);
+      const middle = Math.abs(cx - 0.5) < 0.12;
+      guide.hidden = !middle;
+      if (middle) {
+        setPos([Math.abs(cx - 0.5) < 0.04 ? 0.5 : round(cx), cy]);
+      } else {
+        const before = cx < 0.5;
+        const edge = (x + (before ? w : 0) - pic.left) / pic.width;
+        setPos([round(edge), cy, before ? 1 : -1]);
+      }
       place();
     };
     const up = () => {
+      guide.hidden = true;
       bubble.classList.remove("dragging");
       bubble.removeEventListener("pointermove", move);
       bubble.removeEventListener("pointerup", up);
@@ -1790,17 +2117,81 @@ function draggableBubble(bubble, picture, stage, getPos, setPos) {
   return place;
 }
 
+const BUBBLE_SPOTS = [
+  ["left", "Left", [0.17, 0.16, 1]],
+  ["above", "Above", [0.5, -0.06]],
+  ["right", "Right", [0.83, 0.16, -1]],
+  ["over", "On it", [0.5, 0.42]],
+  ["below", "Below", [0.5, 1.08]],
+];
+
+const samePos = (a, b) =>
+  Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((n, i) => Math.abs(n - b[i]) < 0.005);
+
+function spotIcon(pos) {
+  const [x, y, side] = pos;
+  const left = 9 + x * 12 + (side ? -side * 6 : 0);
+  const top = 4 + Math.min(1.1, Math.max(-0.1, y)) * 22;
+  return el(
+    "span",
+    { class: "spot-icon", "aria-hidden": "true" },
+    el("span", { class: "spot-figure" }),
+    el("span", { class: "spot-bubble", style: { left: `${left}px`, top: `${top}px` } }),
+  );
+}
+
+const SHAPE_ICONS = {
+  bubble: [["path", { d: "M5 5h14a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-8l-5 4v-4H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z" }]],
+  pill: [["rect", { x: 2, y: 6, width: 20, height: 11, rx: 5.5 }]],
+  thought: [
+    ["ellipse", { cx: 13, cy: 9.5, rx: 9, ry: 6.5 }],
+    ["circle", { cx: 6, cy: 18.5, r: 2 }],
+    ["circle", { cx: 2.8, cy: 21.6, r: 1.1 }],
+  ],
+  sticker: [
+    ["rect", { x: 5, y: 7, width: 17, height: 13, rx: 2.5, class: "fill" }],
+    ["rect", { x: 2, y: 4, width: 17, height: 13, rx: 2.5 }],
+  ],
+};
+
+function shapeIcon(shape) {
+  const box = svg("svg", { viewBox: "0 0 24 24", class: "shape-icon", "aria-hidden": "true" });
+  for (const [tag, attrs] of SHAPE_ICONS[shape]) {
+    box.append(svg(tag, attrs));
+  }
+  return box;
+}
+
 function bubblePanel({ bubble, words, sampleText, getDraft, setDraft, reset, placeBubble, onMoved }) {
   const controls = el("div", { class: "balloon-controls" });
   const replay = () => playBalloon(bubble, words, sampleText, getDraft());
   const update = (changes) => setDraft({ ...getDraft(), ...changes });
 
+  const spots = el("div", { class: "bubble-spots" });
   const autoPlace = el("button", { class: "btn secondary small" }, "Put it back automatically");
-  autoPlace.disabled = !getDraft().pos;
-  onMoved(() => (autoPlace.disabled = false));
+  const paintSpots = () => {
+    const pos = getDraft().pos;
+    autoPlace.disabled = !pos;
+    for (const button of spots.children) {
+      button.classList.toggle("on", samePos(pos, BUBBLE_SPOTS.find(([key]) => key === button.dataset.spot)[2]));
+    }
+  };
+  spots.replaceChildren(
+    ...BUBBLE_SPOTS.map(([key, label, pos]) => {
+      const button = el("button", { class: "bubble-spot", "data-spot": key }, spotIcon(pos), el("span", {}, label));
+      button.onclick = () => {
+        update({ pos: [...pos] });
+        paintSpots();
+        placeBubble();
+        replay();
+      };
+      return button;
+    }),
+  );
+  onMoved(paintSpots);
   autoPlace.onclick = () => {
     update({ pos: null });
-    autoPlace.disabled = true;
+    paintSpots();
     placeBubble();
   };
 
@@ -1825,8 +2216,37 @@ function bubblePanel({ bubble, words, sampleText, getDraft, setDraft, reset, pla
     return el("div", { class: "field" }, el("span", {}, label), el("div", { class: "row" }, input, shown));
   };
 
+  const pickList = (names, value, onPick) => {
+    const select = el(
+      "select",
+      {},
+      ...names.map(([key, label]) => el("option", { value: key, selected: key === value }, t(label))),
+    );
+    select.onchange = () => onPick(select.value);
+    return select;
+  };
+
   const render = () => {
     const draft = getDraft();
+    const shapes = el(
+      "div",
+      { class: "bubble-shapes" },
+      ...BALLOON_SHAPE_NAMES.map(([key, label]) => {
+        const button = el(
+          "button",
+          { class: `bubble-shape ${(draft.shape || "bubble") === key ? "on" : ""}` },
+          shapeIcon(key),
+          el("span", {}, label),
+        );
+        button.onclick = () => {
+          update({ shape: key });
+          replay();
+          render();
+        };
+        return button;
+      }),
+    );
+
     const presetList = el(
       "div",
       { class: "balloon-presets" },
@@ -1842,35 +2262,39 @@ function bubblePanel({ bubble, words, sampleText, getDraft, setDraft, reset, pla
         );
         button.onclick = () => {
           const current = getDraft();
-          setDraft({ ...style, size: current.size, pos: current.pos, anim: current.anim });
+          setDraft({
+            ...style,
+            shape: preset.shape || current.shape,
+            size: current.size,
+            pos: current.pos,
+            anim: current.anim,
+            idle: current.idle,
+          });
+          replay();
           render();
         };
         return button;
       }),
     );
 
-    const font = el(
-      "select",
-      {},
-      ...BALLOON_FONT_NAMES.map(([value, label]) => el("option", { value, selected: value === draft.font }, t(label))),
-    );
-    font.onchange = () => update({ font: font.value });
-
-    const anim = el(
-      "select",
-      {},
-      ...BALLOON_ANIM_NAMES.map(([value, label]) => el("option", { value, selected: value === draft.anim }, t(label))),
-    );
-    anim.onchange = () => {
-      update({ anim: anim.value });
+    const anim = pickList(BALLOON_ANIM_NAMES, draft.anim, (value) => {
+      update({ anim: value });
       replay();
-    };
-    const again = el("button", { class: "btn secondary small", title: "Replay" }, "▶");
+    });
+    const again = el("button", { class: "btn secondary small", title: "Replay", "aria-label": "Replay" }, "▶");
     again.onclick = replay;
+    const idle = pickList(BALLOON_IDLE_NAMES, draft.idle || "none", (value) => {
+      update({ idle: value });
+      replay();
+    });
 
     controls.replaceChildren(
-      el("div", { class: "hint-text" }, "Drag the bubble to choose where it shows up next to the mascot."),
+      el("div", { class: "hint-text" }, "Drag the bubble anywhere, even over the mascot. Drop it in the middle to center it."),
+      el("div", { class: "field-label" }, "Where"),
+      spots,
       el("div", { class: "row" }, autoPlace, resetButton),
+      el("div", { class: "field-label" }, "Shape"),
+      shapes,
       el("div", { class: "field-label" }, "Style"),
       presetList,
       el(
@@ -1883,12 +2307,16 @@ function bubblePanel({ bubble, words, sampleText, getDraft, setDraft, reset, pla
       range("width", "Border width", 0, 6),
       range("radius", "Roundness", 0, 30),
       range("size", "Text size", 11, 20),
-      el("div", { class: "field" }, el("span", {}, "Font"), font),
-      el("div", { class: "field" }, el("span", {}, "Animation"), el("div", { class: "row" }, again, anim)),
+      el("div", { class: "field" }, el("span", {}, "Font"), pickList(BALLOON_FONT_NAMES, draft.font, (value) => update({ font: value }))),
+      el("div", { class: "field-label" }, "Animation"),
+      el("div", { class: "field" }, el("span", {}, "When it shows up"), el("div", { class: "row" }, again, anim)),
+      el("div", { class: "field" }, el("span", {}, "While it's shown"), idle),
+      el("div", { class: "field-label" }, "Details"),
       toggle("Tail", draft.tail, (on) => update({ tail: on }), "Points at the mascot."),
       toggle("Shadow", draft.shadow, (on) => update({ shadow: on })),
       toggle("Bold text", draft.bold, (on) => update({ bold: on })),
     );
+    paintSpots();
   };
   render();
   return controls;

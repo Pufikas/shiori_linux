@@ -18,10 +18,16 @@ export const BALLOON_DEFAULT = {
   shadow: false,
   bold: false,
   anim: "pop",
+  shape: "bubble",
+  idle: "none",
   pos: null,
 };
 
-export const BALLOON_ANIMS = ["pop", "fade", "bounce", "slide", "type"];
+export const BALLOON_ANIMS = ["pop", "fade", "bounce", "slide", "zoom", "drop", "jelly", "flip", "type"];
+
+export const BALLOON_SHAPES = ["bubble", "pill", "thought", "sticker"];
+
+export const BALLOON_IDLES = ["none", "float", "pulse", "sway"];
 
 export const BALLOON_PRESETS = [
   ["Theme", {}],
@@ -32,6 +38,10 @@ export const BALLOON_PRESETS = [
   ["Mint", { bg: "#eafff5", border: "#3ccf91", text: "#12432f", width: 2, radius: 12, tail: true }],
   ["Minimal", { bg: "#1e1f24", border: "#1e1f24", text: "#f2f3f5", width: 0, radius: 10, shadow: true }],
   ["Novel", { bg: "#101014", border: "#d8c48a", text: "#f4ecd6", width: 1, radius: 4, font: "serif", shadow: true }],
+  ["Dream", { shape: "thought", bg: "#f4f1ff", border: "#9d8cff", text: "#352a6b", width: 2, radius: 24, font: "rounded", tail: true, shadow: true }],
+  ["Candy", { shape: "pill", bg: "#ffe3f1", border: "#ff5fa2", text: "#6b1f45", width: 2, font: "rounded", tail: true }],
+  ["Sticker", { shape: "sticker", bg: "#fff6a8", border: "#1d1d1d", text: "#1d1d1d", width: 3, radius: 12, tail: true, bold: true }],
+  ["Terminal", { bg: "#0c1410", border: "#39ff88", text: "#39ff88", width: 1, radius: 2, font: "mono" }],
 ];
 
 export function balloonStyle(settings, id) {
@@ -55,6 +65,26 @@ export function applyBalloon(node, style) {
   for (const anim of BALLOON_ANIMS) {
     node.classList.toggle(`anim-${anim}`, s.anim === anim);
   }
+  for (const shape of BALLOON_SHAPES) {
+    node.classList.toggle(`shape-${shape}`, s.shape === shape);
+  }
+  for (const idle of BALLOON_IDLES) {
+    node.classList.toggle(`idle-${idle}`, s.idle === idle);
+  }
+}
+
+export function tailFor(pos) {
+  if (!Array.isArray(pos) || pos.length !== 2) {
+    return "";
+  }
+  return pos[1] > 1 ? "up" : "down";
+}
+
+export function pointBalloon(node, side, pos) {
+  const tail = tailFor(pos);
+  node.classList.toggle("to-right", side === "right");
+  node.classList.toggle("tail-down", tail === "down");
+  node.classList.toggle("tail-up", tail === "up");
 }
 
 export function playBalloon(node, words, text, style) {

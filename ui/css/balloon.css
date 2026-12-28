@@ -1,4 +1,7 @@
 .balloon {
+  --b-enter: balloon-pop;
+  --b-enter-time: 0.2s;
+  --b-idle: none;
   position: relative;
   display: inline-block;
   max-width: 260px;
@@ -55,36 +58,229 @@
   border-left: 0;
 }
 
+.balloon.tail.tail-down,
+.balloon.tail.tail-up {
+  margin-left: 2px;
+  margin-right: 2px;
+}
+
+.balloon.tail.tail-down {
+  margin-bottom: 14px;
+}
+
+.balloon.tail.tail-up {
+  margin-top: 14px;
+}
+
+.balloon.tail.tail-down::after,
+.balloon.tail.tail-up::after {
+  left: calc(50% - 6px);
+  right: auto;
+  border: var(--b-width, 2px) solid var(--b-border, var(--accent));
+}
+
+.balloon.tail.tail-down::after {
+  top: auto;
+  bottom: calc(-7px - var(--b-width, 2px) * 0.7);
+  border-top: 0;
+  border-left: 0;
+}
+
+.balloon.tail.tail-up::after {
+  top: calc(-7px - var(--b-width, 2px) * 0.7);
+  border-bottom: 0;
+  border-right: 0;
+}
+
+.balloon.shape-pill {
+  border-radius: 999px;
+  padding: 10px 20px;
+}
+
+.balloon.shape-thought {
+  max-width: 220px;
+  border-radius: max(var(--b-radius, 16px), 26px);
+  padding: 14px 20px;
+}
+
+.balloon.shape-thought.tail {
+  margin-left: 30px;
+  margin-right: 30px;
+}
+
+.balloon.shape-thought.tail::before,
+.balloon.shape-thought.tail::after {
+  content: "";
+  position: absolute;
+  top: auto;
+  right: auto;
+  border: var(--b-width, 2px) solid var(--b-border, var(--accent));
+  border-radius: 50%;
+  background: var(--b-bg, var(--surface));
+  transform: none;
+}
+
+.balloon.shape-thought.tail::after {
+  width: 14px;
+  height: 14px;
+  bottom: 6px;
+  left: -20px;
+}
+
+.balloon.shape-thought.tail::before {
+  width: 8px;
+  height: 8px;
+  bottom: -2px;
+  left: -30px;
+}
+
+.balloon.shape-thought.tail.to-right::after {
+  left: auto;
+  right: -20px;
+}
+
+.balloon.shape-thought.tail.to-right::before {
+  left: auto;
+  right: -30px;
+}
+
+.balloon.shape-thought.tail.tail-down,
+.balloon.shape-thought.tail.tail-up {
+  margin-left: 2px;
+  margin-right: 2px;
+}
+
+.balloon.shape-thought.tail.tail-down {
+  margin-bottom: 32px;
+}
+
+.balloon.shape-thought.tail.tail-up {
+  margin-top: 32px;
+}
+
+.balloon.shape-thought.tail.tail-down::after {
+  left: calc(50% - 20px);
+  right: auto;
+  bottom: -20px;
+}
+
+.balloon.shape-thought.tail.tail-down::before {
+  left: calc(50% - 30px);
+  right: auto;
+  bottom: -32px;
+}
+
+.balloon.shape-thought.tail.tail-up::after {
+  top: -20px;
+  bottom: auto;
+  left: calc(50% + 6px);
+  right: auto;
+}
+
+.balloon.shape-thought.tail.tail-up::before {
+  top: -32px;
+  bottom: auto;
+  left: calc(50% + 18px);
+  right: auto;
+}
+
+.balloon.shape-sticker {
+  max-width: 250px;
+  margin-bottom: 8px;
+  box-shadow: 4px 4px 0 var(--b-border, var(--accent));
+}
+
+.balloon.shape-sticker.shadow {
+  margin-bottom: 12px;
+  box-shadow:
+    4px 4px 0 var(--b-border, var(--accent)),
+    0 8px 18px rgba(0, 0, 0, 0.3);
+}
+
 .balloon.anim-type {
   box-sizing: border-box;
 }
 
+.balloon.anim-fade {
+  --b-enter: balloon-fade;
+  --b-enter-time: 0.4s;
+}
+
+.balloon.anim-bounce {
+  --b-enter: balloon-bounce;
+  --b-enter-time: 0.5s;
+}
+
+.balloon.anim-slide {
+  --b-enter: balloon-slide;
+  --b-enter-time: 0.3s;
+}
+
+.balloon.anim-slide.to-right {
+  --b-enter: balloon-slide-back;
+}
+
+.balloon.anim-zoom {
+  --b-enter: balloon-zoom;
+  --b-enter-time: 0.35s;
+}
+
+.balloon.anim-drop {
+  --b-enter: balloon-drop;
+  --b-enter-time: 0.55s;
+}
+
+.balloon.anim-jelly {
+  --b-enter: balloon-jelly;
+  --b-enter-time: 0.6s;
+}
+
+.balloon.anim-flip {
+  --b-enter: balloon-flip;
+  --b-enter-time: 0.45s;
+}
+
+.balloon.idle-float {
+  --b-idle: balloon-float;
+}
+
+.balloon.idle-pulse {
+  --b-idle: balloon-pulse;
+}
+
+.balloon.idle-sway {
+  --b-idle: balloon-sway;
+}
+
 .balloon.enter {
-  animation: balloon-pop 0.2s var(--ease) both;
+  animation-name: var(--b-enter), var(--b-idle);
+  animation-duration: var(--b-enter-time), 3.4s;
+  animation-delay: 0s, var(--b-enter-time);
+  animation-timing-function: var(--ease), ease-in-out;
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: both, none;
 }
 
-.balloon.enter.anim-fade {
-  animation-name: balloon-fade;
-  animation-duration: 0.4s;
-}
-
-.balloon.enter.anim-bounce {
-  animation-name: balloon-bounce;
-  animation-duration: 0.5s;
+.balloon.enter.anim-bounce,
+.balloon.enter.anim-jelly {
   transform-origin: 0 20px;
 }
 
-.balloon.enter.anim-bounce.to-right {
+.balloon.enter.anim-bounce.to-right,
+.balloon.enter.anim-jelly.to-right {
   transform-origin: 100% 20px;
 }
 
-.balloon.enter.anim-slide {
-  animation-name: balloon-slide;
-  animation-duration: 0.3s;
+.balloon.enter.tail-down {
+  transform-origin: 50% 100%;
 }
 
-.balloon.enter.anim-slide.to-right {
-  animation-name: balloon-slide-back;
+.balloon.enter.tail-up {
+  transform-origin: 50% 0;
+}
+
+.balloon.enter.anim-flip {
+  transform-origin: 50% 0;
 }
 
 @keyframes balloon-pop {
@@ -128,5 +324,78 @@
   from {
     opacity: 0;
     transform: translateX(16px);
+  }
+}
+
+@keyframes balloon-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+    filter: blur(6px);
+  }
+}
+
+@keyframes balloon-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(4px);
+  }
+  78% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes balloon-jelly {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.12, 0.86);
+  }
+  50% {
+    transform: scale(0.92, 1.08);
+  }
+  70% {
+    transform: scale(1.04, 0.97);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes balloon-flip {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateX(-80deg);
+  }
+}
+
+@keyframes balloon-float {
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+@keyframes balloon-pulse {
+  50% {
+    scale: 1.02;
+  }
+}
+
+@keyframes balloon-sway {
+  25% {
+    rotate: -1deg;
+  }
+  75% {
+    rotate: 1deg;
   }
 }
