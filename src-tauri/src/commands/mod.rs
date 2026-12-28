@@ -6,6 +6,7 @@ pub mod data;
 pub mod labs;
 pub mod library;
 pub mod popups;
+pub mod remote;
 pub mod screenshots;
 pub mod share;
 pub mod walkthrough;

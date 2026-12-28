@@ -47,3 +47,13 @@ pub fn capture_window(_handle: isize) -> Result<RgbImage, String> {
 pub fn client_rect_on_screen(_handle: isize) -> ScreenRect {
     ScreenRect::default()
 }
+
+pub struct Grab {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+}
+
+pub fn grab(_handle: isize, _max_w: i32, _max_h: i32) -> Result<Grab, String> {
+    Err("unsupported".into())
+}

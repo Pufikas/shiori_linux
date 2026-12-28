@@ -55,7 +55,7 @@ fn signed_out(shared: &Shared) {
         .update(Map::from_iter([(PROFILE.to_string(), json!(false))]));
 }
 
-fn nonce() -> String {
+pub(crate) fn nonce() -> String {
     use std::hash::{BuildHasher, RandomState};
     let mut hasher = Sha256::new();
     for n in 0..4u64 {
@@ -89,7 +89,7 @@ fn unescape(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn query(path: &str) -> Map<String, Value> {
+pub(crate) fn query(path: &str) -> Map<String, Value> {
     let Some((_, query)) = path.split_once('?') else {
         return Map::new();
     };

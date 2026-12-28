@@ -387,7 +387,7 @@ pub fn info(path: &Path) -> ShotInfo {
     info
 }
 
-pub fn take(shared: &Arc<Shared>) {
+pub fn take(shared: &Arc<Shared>) -> Result<PathBuf, String> {
     crate::crash::note("screenshot");
     match capture_and_save(shared) {
         Ok((path, key, area)) => {
@@ -407,16 +407,18 @@ pub fn take(shared: &Arc<Shared>) {
                 Some(area),
             );
             mascot::screenshot_saved(&shared.app);
+            Ok(path)
         }
         Err(message) => {
             let toast = Toast {
                 title: "No screenshot".into(),
-                detail: message,
+                detail: message.clone(),
                 image: None,
                 ok: false,
                 ..Default::default()
             };
             ui_windows::show_toast(&shared.app, toast, None);
+            Err(message)
         }
     }
 }

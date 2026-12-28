@@ -52,9 +52,11 @@ features = [
   "Win32_System_Performance",
   "Win32_System_Pipes",
   "Win32_Graphics_Gdi",
+  "Win32_Graphics_Imaging",
   "Win32_Storage_EnhancedStorage",
   "Win32_Storage_FileSystem",
   "Win32_Media_Multimedia",
+  "Win32_Networking_NetworkListManager",
   "Win32_Storage_Xps",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
@@ -63,6 +65,7 @@ features = [
   "Win32_System_Kernel",
   "Win32_System_LibraryLoader",
   "Win32_System_Memory",
+  "Win32_System_Ole",
   "Win32_System_Threading",
   "Win32_System_Variant",
   "Win32_UI_HiDpi",
@@ -71,6 +74,9 @@ features = [
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
 ]
+
+[profile.dev.package.image]
+opt-level = 3
 
 [profile.release]
 debug = "line-tables-only"

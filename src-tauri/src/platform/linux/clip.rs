@@ -106,15 +106,21 @@ fn announce(shared: &Shared) {
 }
 
 pub fn toggle(shared: &Arc<Shared>) {
-    if BUSY.swap(true, Ordering::SeqCst) { 
-        return; 
+    let _ = flip(shared);
+}
+
+pub fn flip(shared: &Arc<Shared>) -> Result<bool, String> {
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return Err("busy".into());
     }
-    let result = if is_recording() { stop(shared) } else { start(shared) };
+    let starting = !is_recording();
+    let result = if starting { start(shared) } else { stop(shared) };
     BUSY.store(false, Ordering::SeqCst);
-    if let Err(message) = result {
-        toast(shared, "No clip", message, false);
+    if let Err(message) = &result {
+        toast(shared, "No clip", message.clone(), false);
     }
     announce(shared);
+    result.map(|()| starting)
 }
 
 fn start(shared: &Arc<Shared>) -> Result<(), String> {
@@ -284,3 +290,8 @@ fn audio_for(clip: &ClipSettings, hwnd: isize) -> Option<String> {
         Some("default_output".to_string())
     }
 }
+pub type Sink = std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>;
+
+pub fn tap_audio(_pid: u32, _id: u64, _sink: Sink) {}
+
+pub fn untap_audio(_id: u64) {}

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#08080c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shiori">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Shiori</title>
+<link rel="stylesheet" href="/remote.css">
+</head>
+<body>
+<div id="app">
+  <main id="stage">
+    <canvas id="screen" width="0" height="0"></canvas>
+    <div id="ripples"></div>
+    <div id="flash"></div>
+    <div id="cover">
+      <div class="spinner" id="spinner"></div>
+      <p id="cover-text"></p>
+      <button class="pill-button" id="cover-action" hidden></button>
+    </div>
+  </main>
+  <nav id="bar">
+    <button id="tuck" data-t-title="Hide the buttons"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg></button>
+    <button data-act="back"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg><span class="label" data-t="Go back"></span></button>
+    <button data-act="next" class="primary"><svg viewBox="0 0 24 24"><path d="M7 5.5v13l11-6.5z" fill="currentColor" /></svg><span class="label" data-t="Continue"></span></button>
+    <button data-act="skip"><svg viewBox="0 0 24 24"><path d="M3.5 6.5v11l8-5.5zM12.5 6.5v11l8-5.5z" fill="currentColor" /></svg><span class="label" data-t="Skip"></span></button>
+    <button data-act="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg><span class="label" data-t="Menu"></span></button>
+    <button data-act="keys"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8" /></svg><span class="label" data-t="Keys"></span></button>
+    <button data-act="capture"><svg viewBox="0 0 24 24"><path d="M3.5 9a2 2 0 0 1 2-2h2l1.5-2.2h6L16.5 7h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.6" /></svg><i class="dot"></i><span class="label" data-t="Capture"></span></button>
+    <button data-act="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" /><circle cx="12" cy="12" r="1.4" fill="currentColor" /><circle cx="19" cy="12" r="1.4" fill="currentColor" /></svg><span class="label" data-t="More"></span></button>
+  </nav>
+
+  <section class="sheet" id="keys-sheet">
+    <div class="sheet-head"><b data-t="Keys"></b><button class="close" data-t="Close"></button></div>
+    <div class="keys">
+      <button data-key="escape">Esc</button>
+      <button data-key="tab">Tab</button>
+      <button data-key="up">↑</button>
+      <button data-key="backspace">⌫</button>
+      <button data-key="delete">Del</button>
+      <button data-key="ctrl">Ctrl</button>
+      <button data-key="left">←</button>
+      <button data-key="down">↓</button>
+      <button data-key="right">→</button>
+      <button data-key="enter" data-t="Enter"></button>
+      <button data-key="space" data-t="Space"></button>
+      <button data-key="pageup">PgUp</button>
+      <button data-key="pagedown">PgDn</button>
+      <button data-key="home">Home</button>
+      <button data-key="end">End</button>
+    </div>
+    <div class="fkeys" id="fkeys"></div>
+    <form class="type" id="type-form">
+      <input id="type" autocomplete="off" autocapitalize="off" spellcheck="false" data-t-placeholder="Type some text…">
+      <button type="submit" data-t="Send"></button>
+    </form>
+  </section>
+
+  <section class="sheet" id="more-sheet">
+    <div class="sheet-head"><b id="game-name">Shiori</b><button class="close" data-t="Close"></button></div>
+    <div class="group" data-t="Taps"></div>
+    <div class="choice" data-pref="taps">
+      <button data-v="click" data-t="Click where I tap"></button>
+      <button data-v="next" data-t="Always go next"></button>
+    </div>
+    <div class="group" data-t="Image quality"></div>
+    <div class="choice" data-pref="quality">
+      <button data-v="sharp" data-t="Sharp"></button>
+      <button data-v="normal" data-t="Normal"></button>
+      <button data-v="light" data-t="Data saver"></button>
+    </div>
+    <div class="group" data-t="Game sound"></div>
+    <div class="choice" data-pref="sound">
+      <button data-v="on" data-t="On"></button>
+      <button data-v="off" data-t="Off"></button>
+    </div>
+    <button class="wide" id="fullscreen" data-t="Full screen"></button>
+    <p class="home-help" id="home-help" hidden data-t="On iPhone, tap the Share button, then “Add to Home Screen”. Open Shiori from your home screen to read in full screen."></p>
+    <button class="wide" id="hide-bar" data-t="Hide the buttons"></button>
+    <p class="help" data-t="Tap to click. Hold for a right click. Swipe down to go back, up to go forward."></p>
+  </section>
+  <section class="sheet" id="capture-sheet">
+    <div class="sheet-head"><b data-t="Capture"></b><button class="close" data-t="Close"></button></div>
+    <div class="tiles" id="tiles">
+      <button class="tile" data-cap="shot"><svg class="icon" viewBox="0 0 24 24"><path d="M3.5 9a2 2 0 0 1 2-2h2l1.5-2.2h6L16.5 7h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.6" /></svg><b data-t="Screenshot"></b><small data-t="Saved in Shiori on your PC"></small></button>
+      <button class="tile" data-cap="photo"><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.6" /><path d="M12 6.5v7.5M8.8 10.8 12 14l3.2-3.2M10.5 18h3" /></svg><b data-t="Save to the phone"></b><small data-t="Hold the image to save it."></small></button>
+      <button class="tile" data-cap="clip"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><circle class="idle" cx="12" cy="12" r="3.6" fill="currentColor" /><rect class="stop" x="8.8" y="8.8" width="6.4" height="6.4" rx="1.2" fill="currentColor" /></svg><b id="clip-label" data-t="Record a clip"></b><small id="clip-time" data-t="Saved in Shiori on your PC"></small></button>
+      <button class="tile" data-cap="replay" hidden><svg class="icon" viewBox="0 0 24 24"><path d="M3.8 12.5A8.5 8.5 0 1 0 6.3 6" /><path d="M3.5 3.8v4.6h4.6" /><path d="M12 8v4.5l3 2" /></svg><b data-t="Save the replay"></b><small data-t="Saved in Shiori on your PC"></small></button>
+    </div>
+  </section>
+
+  <div id="photo">
+    <div class="photo-head"><span data-t="Hold the image to save it."></span><button class="close" id="photo-close" data-t="Close"></button></div>
+    <div class="photo-body"><div class="spinner" id="photo-wait"></div><img id="photo-img" alt="" hidden></div>
+  </div>
+  <div id="toast"></div>
+</div>
+<script type="application/json" id="boot">"__SHIORI__"</script>
+<script src="/remote.js"></script>
+</body>
+</html>

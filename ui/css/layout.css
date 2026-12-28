@@ -963,3 +963,47 @@ html.has-bg .now-chip {
 .export-pick p { margin: 0; }
 .export-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .export-size { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.top-remote {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 0.3s,
+    background 0.2s;
+}
+
+.top-remote:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.top-remote .pill-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.top-remote i {
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 0.2s,
+    transform 0.25s var(--ease),
+    background 0.3s;
+}
+
+.top-remote.on {
+  color: var(--accent);
+}
+
+.top-remote.on i {
+  opacity: 1;
+  transform: none;
+  background: var(--accent);
+}
+
+.top-remote.ok i {
+  background: var(--green);
+}

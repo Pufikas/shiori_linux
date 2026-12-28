@@ -31,6 +31,7 @@ mod mascot;
 mod mascot_pack;
 mod personalities;
 mod reco;
+mod remote;
 mod screenshots;
 mod updater;
 mod walkthrough;
@@ -436,6 +437,11 @@ fn main() {
             commands::popups::place_balloon,
             commands::popups::hide_balloon,
             commands::popups::toast_content,
+            commands::remote::remote_start,
+            commands::remote::remote_new_link,
+            commands::remote::remote_stop,
+            commands::remote::remote_status,
+            commands::remote::remote_network_settings,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the app")
@@ -452,6 +458,7 @@ fn main() {
                 mascot::exiting();
             }
             if let RunEvent::Exit = event {
+                remote::stop();
                 clip::stop_on_exit();
                 mascot::exiting();
                 crash::event("exit");

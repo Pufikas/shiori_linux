@@ -5,6 +5,7 @@ import { register, show } from "../router.js";
 import { store, subscribe } from "../store.js";
 import { call, confirmButton, openDialog, segmented, setCover, toast, toggle } from "../ui.js";
 import { t } from "../i18n.js";
+import { openRemote } from "../components/remote.js";
 
 const TEMPLATE = await template("home");
 
@@ -18,6 +19,7 @@ function build(container) {
   part("change-cover").onclick = () => show("cover", { key: store.snapshot.key });
   part("wrong-vn").onclick = explainWrongVn;
   part("open-game").onclick = () => show("game", { key: store.snapshot.key });
+  part("remote").onclick = () => openRemote();
   part("set-section").onclick = editSection;
   part("section").onclick = editSection;
   part("refresh").onclick = fillWindows;

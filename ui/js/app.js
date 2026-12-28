@@ -13,6 +13,7 @@ import { offerCommunity } from "./components/community.js";
 import { COMMUNITY_URL } from "./links.js";
 import { watchNewVns } from "./components/new-vn.js";
 import { welcome } from "./components/welcome.js";
+import { loadRemote, openRemote } from "./components/remote.js";
 import { loadLanguage, t, translateTree } from "./i18n.js";
 import "./components/glide.js";
 import "./components/range.js";
@@ -119,6 +120,17 @@ function renderClip(state) {
 }
 
 $("#top-rec").onclick = () => call("toggle_clip");
+$("#top-remote").onclick = () => openRemote();
+
+function renderRemote(state) {
+  const on = !!state?.running;
+  const phones = on ? state.phones || 0 : 0;
+  $("#top-remote").classList.toggle("on", on);
+  $("#top-remote").classList.toggle("ok", phones > 0);
+  $("#top-remote").title = phones ? t("Your phone is connected") : on ? t("Waiting for your phone…") : t("Read on your phone");
+}
+
+subscribe("remote", renderRemote);
 
 function renderSidebar() {
   const snap = store.snapshot;
@@ -217,6 +229,7 @@ async function start() {
   await listen("site-unread", (event) => renderUnread(event.payload));
   invoke("site_unread").then(renderUnread).catch(() => {});
   invoke("clip_state").then(renderClip).catch(() => {});
+  loadRemote();
 
   const showedNotes = await showWhatsNewOnce();
   if (!showedNotes) {

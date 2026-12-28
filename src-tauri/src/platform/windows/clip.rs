@@ -348,10 +348,13 @@ struct Tap {
     thread: JoinHandle<()>,
 }
 
+pub type Sink = Arc<dyn Fn(&[u8]) + Send + Sync>;
+
 #[derive(Clone)]
 enum Ear {
     Legacy(Arc<Pipe>),
     Hd(Arc<recorder::Feed>),
+    Sink(Sink),
 }
 
 impl Ear {
@@ -362,8 +365,20 @@ impl Ear {
                 feed.hear(fresh);
                 Ok(())
             }
+            Ear::Sink(sink) => {
+                sink(fresh);
+                Ok(())
+            }
         }
     }
+}
+
+pub fn tap_audio(pid: u32, id: u64, sink: Sink) {
+    listen(pid, id, Ear::Sink(sink));
+}
+
+pub fn untap_audio(id: u64) {
+    unlisten(id);
 }
 
 static LISTENERS: Mutex<Vec<(u64, Ear)>> = Mutex::new(Vec::new());
@@ -712,15 +727,21 @@ fn announce(shared: &Shared) {
 }
 
 pub fn toggle(shared: &Arc<Shared>) {
+    let _ = flip(shared);
+}
+
+pub fn flip(shared: &Arc<Shared>) -> Result<bool, String> {
     if BUSY.swap(true, Ordering::SeqCst) {
-        return;
+        return Err("busy".into());
     }
-    let result = if is_recording() { stop(shared) } else { start(shared) };
+    let starting = !is_recording();
+    let result = if starting { start(shared) } else { stop(shared) };
     BUSY.store(false, Ordering::SeqCst);
-    if let Err(message) = result {
-        toast(shared, "No clip", message, false);
+    if let Err(message) = &result {
+        toast(shared, "No clip", message.clone(), false);
     }
     announce(shared);
+    result.map(|()| starting)
 }
 
 fn start(shared: &Arc<Shared>) -> Result<(), String> {

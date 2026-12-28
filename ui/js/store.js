@@ -23,4 +23,8 @@ export function subscribe(part, callback) {
     listeners.set(part, []);
   }
   listeners.get(part).push(callback);
+  return () => {
+    const list = listeners.get(part);
+    list.splice(list.indexOf(callback) >>> 0, 1);
+  };
 }
