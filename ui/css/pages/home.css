@@ -108,6 +108,12 @@
 
 .detection select {
   max-width: 420px;
+  height: 34px;
+  padding-block: 0;
+}
+
+.detection .toggle {
+  padding-block: 0;
 }
 
 .detected-process {
