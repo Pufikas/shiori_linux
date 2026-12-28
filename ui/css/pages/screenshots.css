@@ -9,10 +9,62 @@
 
 .shots-tools {
   flex-wrap: wrap;
+  gap: 8px;
 }
 
-.shots-tools input[type="range"] {
-  width: 120px;
+.shots-tools > .seg,
+.shots-tools > select,
+.shots-tools > .btn,
+.shots-size {
+  height: 36px;
+}
+
+.shots-tools > .seg {
+  align-items: stretch;
+  flex-wrap: nowrap;
+}
+
+.shots-tools > .seg button {
+  padding: 0 13px;
+}
+
+.shots-tools > select {
+  padding-block: 0;
+}
+
+.shots-tools > .btn {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 0;
+}
+
+.shots-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+
+.shots-size svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+}
+
+.shots-size svg.big {
+  width: 17px;
+  height: 17px;
+}
+
+.shots-size input[type="range"] {
+  width: 110px;
 }
 
 .shots-views button {
@@ -288,22 +340,32 @@
 
 .shots-group {
   position: sticky;
-  top: 0;
+  top: 8px;
   z-index: 2;
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 12px 2px 8px;
-  background: linear-gradient(var(--bg) 75%, transparent);
+  gap: 8px;
+  width: fit-content;
+  margin: 14px 0 10px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+.shots-day:first-child > .shots-group {
+  margin-top: 4px;
 }
 
 .shots-group b {
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .shots-group span {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .shots-grid {

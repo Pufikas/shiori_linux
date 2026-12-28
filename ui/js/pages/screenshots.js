@@ -304,7 +304,7 @@ function render(keepPath = null) {
   }
   part("order").value = order();
   part("order").hidden = !!filterKey;
-  part("size").hidden = current !== "wall";
+  part("size-box").hidden = current !== "wall";
 
   const list = allShots.filter((shot) => !filterKey || shot.key === filterKey);
   const groups = groupsFor(list);
@@ -510,11 +510,15 @@ function wallView(body, groups) {
     while (groupAt < groups.length && made < CHUNK) {
       const group = groups[groupAt];
       if (itemAt === 0) {
-        scroller.append(
-          el("div", { class: "shots-group" }, el("b", {}, group.title), el("span", {}, plural(group.items.length, "screenshot"))),
-        );
         grid = el("div", { class: "shots-grid" });
-        scroller.append(grid);
+        scroller.append(
+          el(
+            "section",
+            { class: "shots-day" },
+            el("div", { class: "shots-group" }, el("b", {}, group.title), el("span", {}, plural(group.items.length, "screenshot"))),
+            grid,
+          ),
+        );
       }
       while (itemAt < group.items.length && made < CHUNK) {
         grid.append(tile(group.items[itemAt], n, observer));
