@@ -149,6 +149,7 @@ fn defaults() -> Map<String, Value> {
         "screenshot_hotkey": "PrintScreen",
         "screenshot_volume": 30,
         "screenshot_clipboard": false,
+        "screenshot_format": "png",
         "clip_enabled": true,
         "clip_hd": true,
         "clip_key_enabled": true,

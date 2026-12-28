@@ -583,6 +583,18 @@ function screenshotsSection() {
   volume.onchange = () => save({ screenshot_volume: Number(volume.value) });
   showVolume();
 
+  const format = el(
+    "select",
+    {},
+    ...[
+      ["png", "PNG (sharpest, bigger files)"],
+      ["jpg", "JPG (much smaller files)"],
+    ].map(([value, label]) =>
+      el("option", { value, selected: value === (store.settings.screenshot_format === "jpg" ? "jpg" : "png") }, t(label)),
+    ),
+  );
+  format.onchange = () => save({ screenshot_format: format.value });
+
   const clips = clipsSection();
 
   const listen = el("button", { class: "btn secondary small", title: "Listen" }, "▶");
@@ -597,6 +609,11 @@ function screenshotsSection() {
         "while the game's window is in front, so other programs keep the key.",
     ),
     field("Capture sound", el("div", { class: "row" }, volume, volumeLabel, listen)),
+    field(
+      "Format",
+      format,
+      "JPG looks almost the same and usually takes about 4 times less space. Screenshots already taken stay as they are.",
+    ),
     toggle(
       "Copy to the clipboard too",
       store.settings.screenshot_clipboard === true,

@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter};
+use std::io::{BufReader, BufWriter, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -290,29 +290,131 @@ pub fn other_names(key: &str, entry: &Map<String, Value>, titles: Titles) -> Vec
     names
 }
 
-pub fn save(img: &RgbImage, folder: &Path, game: &str, section: &str) -> Result<PathBuf, String> {
+pub fn save(img: &RgbImage, folder: &Path, game: &str, section: &str, jpg: bool) -> Result<PathBuf, String> {
     let now = chrono::Local::now();
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
 
+    let ext = if jpg { "jpg" } else { "png" };
     let stem = now.format("%Y-%m-%d %H-%M-%S").to_string();
-    let mut path = folder.join(format!("{stem}.png"));
+    let mut path = folder.join(format!("{stem}.{ext}"));
     let mut n = 2;
     while path.exists() {
-        path = folder.join(format!("{stem} ({n}).png"));
+        path = folder.join(format!("{stem} ({n}).{ext}"));
         n += 1;
     }
 
-    let part = path.with_extension("png.part");
-    write_png(
-        img,
-        &part,
-        &now.format("%Y-%m-%dT%H:%M:%S").to_string(),
-        game,
-        section,
-    )
-    .map_err(|e| e.to_string())?;
+    let part = path.with_extension(format!("{ext}.part"));
+    let taken = now.format("%Y-%m-%dT%H:%M:%S").to_string();
+    if jpg {
+        let bytes = write_jpg(img, &taken, game, section)?;
+        fs::write(&part, bytes).map_err(|e| e.to_string())?;
+    } else {
+        write_png(img, &part, &taken, game, section).map_err(|e| e.to_string())?;
+    }
     fs::rename(&part, &path).map_err(|e| e.to_string())?;
     Ok(path)
+}
+
+const JPG_QUALITY: u8 = 92;
+const XMP_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+
+fn write_jpg(img: &RgbImage, taken: &str, game: &str, section: &str) -> Result<Vec<u8>, String> {
+    let mut bgra = Vec::with_capacity(img.as_raw().len() / 3 * 4);
+    for px in img.as_raw().chunks_exact(3) {
+        bgra.extend_from_slice(&[px[2], px[1], px[0], 255]);
+    }
+    let jpeg = match crate::platform::jpeg::encode(img.width(), img.height(), &bgra, JPG_QUALITY, 0) {
+        Some(jpeg) => jpeg,
+        None => {
+            let mut out = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPG_QUALITY)
+                .encode_image(img)
+                .map_err(|e| e.to_string())?;
+            out
+        }
+    };
+    Ok(with_xmp(&jpeg, &xmp(taken, game, section)))
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn unescape(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
+fn xmp(taken: &str, game: &str, section: &str) -> String {
+    let section = if section.is_empty() { String::new() } else { format!(" shiori:Section=\"{}\"", escape(section)) };
+    let title = if game.is_empty() {
+        String::new()
+    } else {
+        format!("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title>", escape(game))
+    };
+    format!(
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+         <rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
+         xmlns:shiori=\"https://shiori.maia.moe/ns/1.0/\" xmp:CreateDate=\"{}\" xmp:CreatorTool=\"Shiori RPC\"{section}>{title}\
+         </rdf:Description></rdf:RDF></x:xmpmeta>",
+        escape(taken)
+    )
+}
+
+fn with_xmp(jpeg: &[u8], xmp: &str) -> Vec<u8> {
+    let body = [XMP_HEADER, xmp.as_bytes()].concat();
+    if jpeg.len() < 4 || jpeg[..2] != [0xFF, 0xD8] || body.len() + 2 > 0xFFFF {
+        return jpeg.to_vec();
+    }
+    let mut at = 2;
+    if jpeg.len() >= 6 && jpeg[2..4] == [0xFF, 0xE0] {
+        let end = 4 + u16::from_be_bytes([jpeg[4], jpeg[5]]) as usize;
+        if end <= jpeg.len() {
+            at = end;
+        }
+    }
+    let mut out = Vec::with_capacity(jpeg.len() + body.len() + 4);
+    out.extend_from_slice(&jpeg[..at]);
+    out.extend_from_slice(&[0xFF, 0xE1]);
+    out.extend_from_slice(&((body.len() + 2) as u16).to_be_bytes());
+    out.extend_from_slice(&body);
+    out.extend_from_slice(&jpeg[at..]);
+    out
+}
+
+fn read_xmp(path: &Path) -> Option<String> {
+    let mut head = Vec::new();
+    File::open(path).ok()?.take(65536).read_to_end(&mut head).ok()?;
+    let start = head.windows(XMP_HEADER.len()).position(|w| w == XMP_HEADER)? + XMP_HEADER.len();
+    let rest = String::from_utf8_lossy(&head[start..]);
+    let end = rest.find("</x:xmpmeta>")?;
+    Some(rest[..end].to_string())
+}
+
+fn xmp_value(xmp: &str, name: &str) -> Option<String> {
+    let key = format!(" {name}=\"");
+    let start = xmp.find(&key)? + key.len();
+    let end = xmp[start..].find('"')? + start;
+    Some(unescape(&xmp[start..end]))
+}
+
+fn png_bytes(img: &RgbImage) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, img.width(), img.height());
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(img.as_raw()).map_err(|e| e.to_string())?;
+    writer.finish().map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 fn write_png(
@@ -364,6 +466,22 @@ pub fn info(path: &Path) -> ShotInfo {
     if let Ok((w, h)) = image::image_dimensions(path) {
         info.width = w;
         info.height = h;
+    }
+
+    let jpg = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));
+    if jpg {
+        if let Some(xmp) = read_xmp(path) {
+            if let Some(taken) = xmp_value(&xmp, "xmp:CreateDate") {
+                info.taken = taken;
+            }
+            if let Some(section) = xmp_value(&xmp, "shiori:Section") {
+                info.section = section;
+            }
+        }
+        return info;
     }
 
     let Ok(file) = File::open(path) else {
@@ -435,23 +553,22 @@ fn capture_and_save(
     let img = capture::capture_window(window)?;
     let area = capture::client_rect_on_screen(window);
 
-    let (folder, volume, to_clipboard) = {
+    let (folder, volume, to_clipboard, jpg) = {
         let mut cfg = shared.config.lock().unwrap();
         let folder = folder_for(&mut cfg, &snap.key, true).ok_or("no screenshot folder")?;
         let volume = cfg
             .get("screenshot_volume")
             .and_then(Value::as_i64)
             .unwrap_or(30);
-        (folder, volume, cfg.bool("screenshot_clipboard"))
+        (folder, volume, cfg.bool("screenshot_clipboard"), cfg.str("screenshot_format") == "jpg")
     };
 
     sound::play_shutter(&shared.data_dir.join("cache"), volume);
 
-    let path = save(&img, &folder, &snap.game_name, &snap.section_label)?;
+    let path = save(&img, &folder, &snap.game_name, &snap.section_label, jpg)?;
     if to_clipboard {
-        let copied = fs::read(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|png| clipboard::copy_rgb(&img, &png));
+        let png = if jpg { png_bytes(&img) } else { fs::read(&path).map_err(|e| e.to_string()) };
+        let copied = png.and_then(|png| clipboard::copy_rgb(&img, &png));
         if let Err(error) = copied {
             crash::note(format!("screenshot not copied: {error}"));
         }
@@ -466,6 +583,22 @@ fn capture_and_save(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jpg_keeps_route_and_time() {
+        let dir = std::env::temp_dir().join(format!("shiori-jpg-{}", std::process::id()));
+        let img = RgbImage::from_pixel(64, 32, image::Rgb([200, 40, 90]));
+        let path = save(&img, &dir, "Eustia & <Co>", "Route \"Fiona\"", true).unwrap();
+        assert_eq!(path.extension().unwrap(), "jpg");
+        let shot = info(&path);
+        assert_eq!(shot.section, "Route \"Fiona\"");
+        assert_eq!((shot.width, shot.height), (64, 32));
+        assert_eq!(shot.taken.len(), 19);
+        assert!(image::open(&path).is_ok());
+        let png = save(&img, &dir, "Eustia", "Prologue", false).unwrap();
+        assert_eq!(info(&png).section, "Prologue");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn display_name_uses_selected_release_and_falls_back_when_cleared() {
