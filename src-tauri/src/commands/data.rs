@@ -127,13 +127,12 @@ pub async fn install_update(
     app: AppHandle,
     release: Release,
 ) -> Result<(), String> {
-    let path = blocking(move || {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        self_update::download(&release, &self_update::staging_path(&exe))
+    blocking(move || {
+        let path = self_update::download(&release)?;
+        self_update::install(&path)
     })
     .await?;
 
-    self_update::install(&path)?;
     quit_app(&app, &shared);
     Ok(())
 }

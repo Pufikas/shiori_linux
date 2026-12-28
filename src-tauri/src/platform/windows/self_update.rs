@@ -1,45 +1,11 @@
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use sha2::{Digest, Sha256};
-
-use crate::updater::{get_json, is_newer, Release, CURRENT, REPO};
+use crate::updater::{self, Release, CURRENT};
 
 pub fn find_update() -> Result<Option<Release>, String> {
-    let data = get_json(&format!(
-        "https://api.github.com/repos/{REPO}/releases/latest"
-    ))?;
-
-    let tag = data["tag_name"].as_str().unwrap_or("");
-    let draft = data["draft"].as_bool().unwrap_or(false);
-    let prerelease = data["prerelease"].as_bool().unwrap_or(false);
-    if draft || prerelease || !is_newer(tag, CURRENT) {
-        return Ok(None);
-    }
-
-    let assets = data["assets"].as_array().cloned().unwrap_or_default();
-    let names: Vec<&str> = assets
-        .iter()
-        .map(|asset| asset["name"].as_str().unwrap_or(""))
-        .collect();
-    let Some(asset) = pick_asset(&names).map(|i| &assets[i]) else {
-        return Ok(None);
-    };
-
-    let digest = asset["digest"].as_str().unwrap_or("");
-    Ok(Some(Release {
-        version: tag.trim_start_matches(['v', 'V']).to_string(),
-        url: asset["browser_download_url"]
-            .as_str()
-            .unwrap_or("")
-            .to_string(),
-        size: asset["size"].as_u64().unwrap_or(0),
-        sha256: digest.strip_prefix("sha256:").unwrap_or("").to_lowercase(),
-        notes: data["body"].as_str().unwrap_or("").trim().to_string(),
-        page: data["html_url"].as_str().unwrap_or("").to_string(),
-    }))
+    updater::latest(pick_asset)
 }
 
 fn pick_asset(names: &[&str]) -> Option<usize> {
@@ -71,7 +37,7 @@ fn stem_of(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-pub fn staging_path(target: &Path) -> PathBuf {
+fn staging_path(target: &Path) -> PathBuf {
     target.with_file_name(format!("{}.new.exe", stem_of(target)))
 }
 
@@ -218,36 +184,17 @@ pub fn sync_installed_version() {
     }
 }
 
-pub fn download(release: &Release, dest: &Path) -> Result<PathBuf, String> {
-    if !release.url.starts_with(&format!("https://github.com/{REPO}/releases/download/")) {
-        return Err("the update link doesn't point to the official releases".into());
-    }
-    let bytes = reqwest::blocking::Client::builder()
-        .user_agent(format!("ShioriRPC/{CURRENT}"))
-        .timeout(Duration::from_secs(120))
-        .build()
-        .map_err(|e| e.to_string())?
-        .get(&release.url)
-        .send()
-        .and_then(|r| r.error_for_status())
-        .and_then(|r| r.bytes())
-        .map_err(|e| e.to_string())?;
-
-    let wrong_size = release.size > 0 && bytes.len() as u64 != release.size;
-    let hash: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let wrong_hash = release.sha256.len() != 64 || hash != release.sha256;
-    if wrong_size || wrong_hash {
-        return Err("the downloaded file is incomplete or corrupted".into());
-    }
-
-    let dest = free_slot(dest.to_path_buf(), staging_path);
+pub fn download(release: &Release) -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let dest = free_slot(staging_path(&exe), staging_path);
     let part = dest.with_extension("exe.part");
     let mut file = fs::File::create(&part).map_err(access_text)?;
-    file.write_all(&bytes).map_err(|e| e.to_string())?;
+    let fetched = updater::fetch_into(release, &mut file);
     drop(file);
+    if let Err(e) = fetched {
+        let _ = fs::remove_file(&part);
+        return Err(e);
+    }
     fs::rename(&part, &dest).map_err(access_text)?;
     Ok(dest)
 }
