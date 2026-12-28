@@ -579,3 +579,77 @@
 .goal-field input {
   width: 110px;
 }
+
+.lib-list.lib-in :is(.lib-row, .lib-tile, .lib-line, .shelf-title, .lib-empty) {
+  animation: lib-in 0.42s var(--ease) backwards;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+
+@keyframes lib-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+}
+
+.lib-ghost {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 16px;
+  animation: lib-in 0.3s var(--ease) backwards;
+}
+
+.lib-ghost.tile {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0;
+}
+
+.ghost-cover,
+.ghost-line {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(100deg, var(--surface-alt) 30%, var(--surface-hover) 50%, var(--surface-alt) 70%) 0 0 / 300% 100%;
+  animation: lib-shimmer 1.3s linear infinite;
+}
+
+.lib-ghost .ghost-cover {
+  flex: none;
+  width: 76px;
+  height: 106px;
+  border-radius: 8px;
+}
+
+.lib-ghost.tile .ghost-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 7;
+  border-radius: 10px;
+}
+
+.ghost-text {
+  display: grid;
+  flex: 1;
+  gap: 10px;
+}
+
+.ghost-line {
+  width: 55%;
+  height: 12px;
+}
+
+.ghost-line.short {
+  width: 30%;
+}
+
+.lib-ghost.tile .ghost-line {
+  width: 70%;
+}
+
+@keyframes lib-shimmer {
+  to {
+    background-position: -150% 0;
+  }
+}

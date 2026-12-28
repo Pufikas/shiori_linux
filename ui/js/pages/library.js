@@ -50,6 +50,7 @@ let games = [];
 let datesInFlight = false;
 let datesFailed = false;
 let archiveOpen = false;
+let entering = false;
 
 const part = (id) => $(`[data-id="${id}"]`, root);
 
@@ -58,7 +59,7 @@ function build(container) {
   root.append(html(TEMPLATE));
 
   part("filter").oninput = render;
-  part("status").onchange = render;
+  part("status").onchange = replay;
   part("wishlist").onclick = () => show("vndb-lists");
   part("add-vn").onclick = addVn;
   part("goals-edit").onclick = editGoals;
@@ -70,7 +71,7 @@ function build(container) {
   };
   part("reverse").onclick = () => {
     store.settings.library_sort_reverse = !store.settings.library_sort_reverse;
-    render();
+    replay();
     call("update_settings", { changes: { library_sort_reverse: store.settings.library_sort_reverse } });
   };
 
@@ -78,6 +79,7 @@ function build(container) {
   for (const item of part("view-list").children) {
     item.onclick = () => {
       part("view-list").hidden = true;
+      entering = item.dataset.v !== store.settings.library_view;
       call("update_settings", { changes: { library_view: item.dataset.v } });
     };
   }
@@ -208,9 +210,41 @@ async function editGoals() {
   renderGoals();
 }
 
-function showLibrary() {
+async function showLibrary() {
   datesFailed = false;
-  return load();
+  entering = true;
+  const wait = games.length ? 0 : setTimeout(ghosts, 120);
+  try {
+    await load();
+  } finally {
+    clearTimeout(wait);
+  }
+}
+
+function replay() {
+  entering = true;
+  render();
+}
+
+function ghosts() {
+  const tiles = ["grid", "shelves", "years"].includes(store.settings.library_view);
+  const ghost = () =>
+    tiles
+      ? el("div", { class: "lib-ghost tile" }, el("i", { class: "ghost-cover" }), el("i", { class: "ghost-line" }))
+      : el(
+          "div",
+          { class: "card lib-ghost" },
+          el("i", { class: "ghost-cover" }),
+          el("span", { class: "ghost-text" }, el("i", { class: "ghost-line" }), el("i", { class: "ghost-line short" })),
+        );
+  part("list").className = `lib-list lib-loading${tiles ? " view-grid" : ""}`;
+  part("list").replaceChildren(...Array.from({ length: tiles ? 10 : 5 }, ghost));
+}
+
+function stagger(list) {
+  list
+    .querySelectorAll(".lib-row, .lib-tile, .lib-line, .shelf-title, .lib-empty")
+    .forEach((item, i) => item.style.setProperty("--i", Math.min(i, 18)));
 }
 
 function readingDays() {
@@ -307,7 +341,7 @@ function activeCollection() {
 function pickCollection(id) {
   archiveOpen = false;
   store.settings.library_collection = id;
-  render();
+  replay();
   call("update_settings", { changes: { library_collection: id } });
 }
 
@@ -315,7 +349,7 @@ const inCollection = (collection) => (game) => !collection || (game.collections 
 
 function openArchive() {
   archiveOpen = true;
-  render();
+  replay();
 }
 
 function renderCollections(active, kept, archived) {
@@ -428,7 +462,7 @@ function render() {
   const sort = SORTERS[store.settings.library_sort] ? store.settings.library_sort : "most";
   segmented(part("sort"), sort, (value) => {
     store.settings.library_sort = value;
-    render();
+    replay();
     call("update_settings", { changes: { library_sort: value } });
   });
   const view = VIEWS[store.settings.library_view] ? store.settings.library_view : "list";
@@ -482,6 +516,8 @@ function render() {
     t("{time} this week", { time: formatPlaytime(week) }),
   ].join("  ·  ");
 
+  const intro = entering ? " lib-in" : "";
+  entering = false;
   if (!shown.length) {
     const message = archiveOpen
       ? t("Nothing matches.")
@@ -490,14 +526,17 @@ function render() {
       : games.length
         ? t("Nothing matches.")
         : t("The VNs you read will show up here.");
-    part("list").className = "lib-list";
+    part("list").className = `lib-list${intro}`;
     part("list").replaceChildren(el("div", { class: "card lib-empty" }, message));
     return;
   }
 
   const most = Math.max(1, ...games.map((game) => game.playtime));
-  part("list").className = `lib-list view-${view}`;
+  part("list").className = `lib-list view-${view}${intro}`;
   part("list").replaceChildren(...VIEWS[view](shown, most));
+  if (intro) {
+    stagger(part("list"));
+  }
 }
 
 function opener(game) {

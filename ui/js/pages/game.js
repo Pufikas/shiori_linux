@@ -261,13 +261,36 @@ async function confirmMatch() {
 }
 
 function showTab(name) {
+  const order = [...part("tabs").querySelectorAll("button")].map((button) => button.dataset.v);
+  const back = order.indexOf(name) < order.indexOf(tab);
+  const moved = name !== tab;
   tab = name;
   for (const button of part("tabs").querySelectorAll("button")) {
     button.classList.toggle("on", button.dataset.v === name);
   }
   for (const panel of root.querySelectorAll("[data-panel]")) {
     panel.hidden = panel.dataset.panel !== name;
+    if (moved && !panel.hidden) {
+      enterPanel(panel, back);
+    }
   }
+}
+
+let entering = null;
+
+function enterPanel(panel, back) {
+  for (const other of root.querySelectorAll(".game-panel.tab-in")) {
+    other.classList.remove("tab-in", "tab-back");
+  }
+  const items = [...panel.children].flatMap((child) =>
+    child.matches(".big-stats, .overview-row") ? [...child.children] : [child],
+  );
+  items.forEach((item, i) => item.style.setProperty("--i", String(Math.min(i, 8))));
+  void panel.offsetWidth;
+  panel.classList.add("tab-in");
+  panel.classList.toggle("tab-back", back);
+  clearTimeout(entering);
+  entering = setTimeout(() => panel.classList.remove("tab-in", "tab-back"), 900);
 }
 
 function choose(select, value, onPick) {

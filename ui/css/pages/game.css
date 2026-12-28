@@ -629,3 +629,29 @@ html.has-bg .stat {
 .game-panel .shot-strip button:hover {
   outline: 2px solid var(--accent);
 }
+
+.game-tabs button {
+  transition: color 0.2s;
+}
+
+.game-panel {
+  --panel-shift: 22px;
+}
+
+.game-panel.tab-back {
+  --panel-shift: -22px;
+}
+
+.game-panel.tab-in > :not(.big-stats, .overview-row),
+.game-panel.tab-in > .big-stats > *,
+.game-panel.tab-in > .overview-row > * {
+  animation: panel-in 0.42s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--panel-shift)) scale(0.98);
+  }
+}
