@@ -193,7 +193,7 @@ Shiori speaks 14 languages, thanks to:
 |---|---|
 | <img src="ui/assets/flags/GB.png" width="20" alt=""> **English** | [lennmoe](https://github.com/lennmoe) |
 | <img src="ui/assets/flags/FR.png" width="20" alt=""> **Français** French | [lennmoe](https://github.com/lennmoe) |
-| <img src="ui/assets/flags/JP.png" width="20" alt=""> **日本語** Japanese | Needs improvement |
+| <img src="ui/assets/flags/JP.png" width="20" alt=""> **日本語** Japanese | [ksikou23](https://github.com/ksikou23) |
 | <img src="ui/assets/flags/BR.png" width="20" alt=""> **Português** Portuguese | Needs improvement |
 | <img src="ui/assets/flags/RU.png" width="20" alt=""> **Русский** Russian | Needs improvement |
 | <img src="ui/assets/flags/ES.png" width="20" alt=""> **Español** Spanish | [Mayzkl](https://github.com/Mayzkl) |
