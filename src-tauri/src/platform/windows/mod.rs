@@ -85,3 +85,5 @@ pub fn on_webview_failure(window: &WebviewWindow, on_fail: impl Fn(i32) + Send +
 }
 
 pub fn clip_thumbnail(_: &Path, _: &Path, _: u32) -> Option<Result<PathBuf, String>> { None }
+
+pub fn cached_clip_thumbnail(_: &Path, _: &Path, _: u32) -> Option<Option<PathBuf>> { None }

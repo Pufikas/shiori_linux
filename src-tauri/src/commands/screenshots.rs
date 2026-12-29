@@ -92,8 +92,8 @@ pub fn cached_thumbnails(shared: SharedState, paths: Vec<String>, width: u32, he
         .iter()
         .map(|path| {
             let path = Path::new(path);
-            if let Some(Ok(thumb)) = crate::platform::clip_thumbnail(&thumbs, path, width) {
-                return Some(thumb.to_string_lossy().to_string());
+            if let Some(cached) = crate::platform::cached_clip_thumbnail(&thumbs, path, width) {
+                return cached.map(|thumb| thumb.to_string_lossy().to_string());
             }
             images::cached_thumbnail(&thumbs, path, width, height)
                 .map(|thumb| thumb.to_string_lossy().to_string())

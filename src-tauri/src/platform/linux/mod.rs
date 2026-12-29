@@ -48,18 +48,29 @@ pub fn window_handle<R: tauri::Runtime>(_window: &tauri::WebviewWindow<R>) -> Op
     None
 }
 
-pub fn clip_thumbnail(thumbs: &Path, path: &Path, width: u32) -> Option<Result<PathBuf, String>> {
-    let is_mp4 = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
-    is_mp4.then(|| make_clip_thumbnail(thumbs, path, width))
+fn is_mp4(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
 }
 
-fn make_clip_thumbnail(thumbs: &Path, path: &Path, width: u32) -> Result<PathBuf, String> {
+pub fn clip_thumbnail(thumbs: &Path, path: &Path, width: u32) -> Option<Result<PathBuf, String>> {
+    is_mp4(path).then(|| make_clip_thumbnail(thumbs, path, width))
+}
+
+pub fn cached_clip_thumbnail(thumbs: &Path, path: &Path, width: u32) -> Option<Option<PathBuf>> {
+    is_mp4(path).then(|| Some(clip_thumbnail_path(thumbs, path, width)).filter(|out| out.is_file()))
+}
+
+fn clip_thumbnail_path(thumbs: &Path, path: &Path, width: u32) -> PathBuf {
     let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     path.hash(&mut hasher);
     modified.hash(&mut hasher);
     width.hash(&mut hasher);
-    let out = thumbs.join(format!("clip-{:016x}.jpg", hasher.finish()));
+    thumbs.join(format!("clip-{:016x}.jpg", hasher.finish()))
+}
+
+fn make_clip_thumbnail(thumbs: &Path, path: &Path, width: u32) -> Result<PathBuf, String> {
+    let out = clip_thumbnail_path(thumbs, path, width);
     if out.is_file() {
         return Ok(out);
     }
