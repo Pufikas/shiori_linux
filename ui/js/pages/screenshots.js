@@ -377,7 +377,7 @@ function stage() {
           const video = el("video", { controls: true, preload: "metadata", playsinline: true });
           invoke("clip_url", { path: shot.path })
             .then((url) => { if (showing === shot.path) video.src = url; })
-            .catch(() => {}),
+            .catch(() => {});
           invoke("thumbnail", { path: shot.path, width: 1280, height: 720 })
             .then((thumb) => (video.poster = fileUrl(thumb)))
             .catch(() => {});
