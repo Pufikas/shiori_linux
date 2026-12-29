@@ -76,6 +76,9 @@ pub async fn thumbnail(
 ) -> Result<String, String> {
     let thumbs = shared.data_dir.join("cache").join("thumbs");
     blocking(move || {
+        if let Some(result) = crate::platform::clip_thumbnail(&thumbs, Path::new(&path), width) {
+            return result.map(|t| t.to_string_lossy().to_string());
+        }
         let thumb = images::thumbnail(&thumbs, Path::new(&path), width, height)?;
         Ok(thumb.to_string_lossy().to_string())
     })
@@ -88,7 +91,11 @@ pub fn cached_thumbnails(shared: SharedState, paths: Vec<String>, width: u32, he
     paths
         .iter()
         .map(|path| {
-            images::cached_thumbnail(&thumbs, Path::new(path), width, height)
+            let path = Path::new(path);
+            if let Some(Ok(thumb)) = crate::platform::clip_thumbnail(&thumbs, path, width) {
+                return Some(thumb.to_string_lossy().to_string());
+            }
+            images::cached_thumbnail(&thumbs, path, width, height)
                 .map(|thumb| thumb.to_string_lossy().to_string())
         })
         .collect()
@@ -212,4 +219,17 @@ pub async fn edit_image(
 #[tauri::command]
 pub fn cancel_clip_export() {
     crate::clip_edit::cancel();
+}
+
+#[tauri::command(async)]
+pub fn clip_url(shared: SharedState, path: String) -> Result<String, String> {
+    #[cfg(not(windows))]
+    {
+        crate::platform::media_server::url_for(&shared, &path)
+    }
+    #[cfg(windows)]
+    {
+        let _ = (shared, path);
+        Err("not used on Windows".into())
+    }
 }

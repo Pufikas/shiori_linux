@@ -14,7 +14,7 @@ pub mod shell;
 pub mod sound;
 
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tauri::{Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
@@ -83,3 +83,5 @@ pub fn on_webview_failure(window: &WebviewWindow, on_fail: impl Fn(i32) + Send +
         let _ = core.add_ProcessFailed(&handler, &mut token);
     });
 }
+
+pub fn clip_thumbnail(_: &Path, _: &Path, _: u32) -> Option<Result<PathBuf, String>> { None }

@@ -131,7 +131,6 @@ App data is stored in:
 | **Online** | Cloud backup · public profile and feed on [shiori.maia.moe](https://shiori.maia.moe) · VN Wrapped |
 | **Make it yours** | 16 themes or your own colors · background image · desktop mascots · 14 languages |
 
-<details>
 <summary><b>More screenshots</b></summary>
 
 <br>
