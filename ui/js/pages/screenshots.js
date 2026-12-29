@@ -7,6 +7,7 @@ import { call, flashLabel } from "../ui.js";
 import { t } from "../i18n.js";
 import { openClipEditor } from "../components/clip-editor.js";
 import { actualHotkey } from "../components/hotkey-input.js";
+import { isLinux } from "../os.js";
 
 const TEMPLATE = await template("screenshots");
 
@@ -91,7 +92,7 @@ function paint(media, url) {
 }
 
 function want(media, path) {
-  if (isClip(path)) {
+  if (isClip(path) && !isLinux) {
     paint(media, `${fileUrl(path)}#t=0.5`);
     return;
   }
@@ -337,7 +338,7 @@ function emptyState() {
 }
 
 function tile(shot, i, observer) {
-  const media = isClip(shot.path)
+  const media = isClip(shot.path) && !isLinux
     ? el("video", { muted: true, preload: "metadata", playsinline: true, disablepictureinpicture: true })
     : el("img", { alt: "", draggable: "false", decoding: "async" });
   const node = el(
@@ -372,7 +373,18 @@ function stage() {
       showing = shot.path;
       if (isClip(shot.path)) {
         low.removeAttribute("src");
-        holder.replaceChildren(el("video", { src: fileUrl(shot.path), controls: true, preload: "metadata", playsinline: true }));
+        if (isLinux) {
+          const video = el("video", { controls: true, preload: "metadata", playsinline: true });
+          invoke("clip_url", { path: shot.path })
+            .then((url) => { if (showing === shot.path) video.src = url; })
+            .catch(() => {}),
+          invoke("thumbnail", { path: shot.path, width: 1280, height: 720 })
+            .then((thumb) => (video.poster = fileUrl(thumb)))
+            .catch(() => {});
+          holder.replaceChildren(video);
+        } else {
+          holder.replaceChildren(el("video", { src: fileUrl(shot.path), controls: true, preload: "metadata", playsinline: true }));
+        }
         return;
       }
       const thumb = thumbs.get(shot.path);

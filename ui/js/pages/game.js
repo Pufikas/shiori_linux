@@ -33,6 +33,7 @@ import {
 import { LAUNCHERS, createShortcut, locateGame, playGame, setUpTool } from "../components/play.js";
 import { chooseFolder, collectionList, newCollection } from "../components/collections.js";
 import { language, t } from "../i18n.js";
+import { isLinux } from "../os.js";
 
 const TEMPLATE = await template("game");
 
@@ -902,7 +903,7 @@ async function renderShots() {
   };
   for (const path of game.shots) {
     const clip = /\.mp4$/i.test(path);
-    const img = clip
+    const img = clip && !isLinux
       ? el("video", { muted: true, preload: "metadata", playsinline: true, src: `${fileUrl(path)}#t=0.5` })
       : el("img", { alt: "" });
     strip.append(
@@ -913,7 +914,7 @@ async function renderShots() {
         clip && el("span", { class: "tile-clip" }, "▶"),
       ),
     );
-    if (!clip) {
+    if (!clip || isLinux) {
       waiting.push(() =>
         invoke("thumbnail", { path, width: 420, height: 236 })
           .then((thumb) => (img.src = fileUrl(thumb)))

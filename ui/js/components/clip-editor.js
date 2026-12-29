@@ -3,6 +3,7 @@ import { fileUrl, invoke, listen } from "../tauri.js";
 import { show } from "../router.js";
 import { ask, call, toast } from "../ui.js";
 import { t } from "../i18n.js";
+import { isLinux } from "../os.js";
 
 const RATIOS = [
   ["free", "Free", null],
@@ -159,9 +160,10 @@ export async function openClipEditor({ path, key, name, onDone, image = false })
     captionScale: 1,
   };
 
+  const src = !image && isLinux ? await invoke("clip_url", { path }) : fileUrl(path);
   const video = image
-    ? el("img", { src: fileUrl(path), alt: "", draggable: "false" })
-    : el("video", { src: fileUrl(path), preload: "auto", playsinline: true, disablepictureinpicture: true });
+    ? el("img", { src, alt: "", draggable: "false" })
+    : el("video", { src, preload: "auto", playsinline: true, disablepictureinpicture: true });
   const cropBox = el(
     "div",
     { class: "ce-crop" },
@@ -807,18 +809,30 @@ export async function openClipEditor({ path, key, name, onDone, image = false })
   });
   closeButton.onclick = () => !state.busy && close();
 
-  video.addEventListener(
-    image ? "load" : "loadedmetadata",
-    () => {
-      state.duration = image ? 0 : video.duration || 0;
-      state.width = image ? video.naturalWidth : video.videoWidth;
-      state.height = image ? video.naturalHeight : video.videoHeight;
-      state.end = state.duration;
-      layout();
-      paint();
-    },
-    { once: true },
-  );
+  function readMeta() {
+    const width = image ? video.naturalWidth : video.videoWidth;
+    const height = image ? video.naturalHeight : video.videoHeight;
+    const duration = image ? 0 : video.duration || 0;
+    if (!width || !height) {
+      return;
+    }
+    const first = !state.width;
+    state.width = width;
+    state.height = height;
+    state.duration = duration;
+    if (first) {
+      state.end = duration;
+    }
+    layout();
+    paint();
+  }
+
+  for (const name of image ? ["load"] : ["loadedmetadata", "loadeddata", "canplay", "resize"]) {
+    video.addEventListener(name, readMeta);
+  }
+  if (image ? video.complete : video.readyState >= 1) {
+    readMeta();
+  }
 
   document.body.append(dialog);
   dialog.showModal();
