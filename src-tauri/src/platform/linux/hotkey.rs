@@ -33,43 +33,9 @@ pub fn run(shared: Arc<Shared>) {
     });
 }
 
-const ICON: &[u8] = include_bytes!("../../../icons/128x128.png");
-
-fn ensure_desktop_entry(app_id: &str) {
-    let Some(home) = std::env::var_os("HOME") else { return };
-    let home = std::path::PathBuf::from(home);
-    let apps = home.join(".local/share/applications");
-    let icons = home.join(".local/share/icons");
-    let icon_path = icons.join(format!("{app_id}.png"));
-
-    let _ = std::fs::create_dir_all(&icons);
-    if std::fs::read(&icon_path).ok().as_deref() != Some(ICON) {
-        let _ = std::fs::write(&icon_path, ICON);
-    }
-
-    let exe = match std::env::var_os("APPIMAGE") {
-        Some(path) => std::path::PathBuf::from(path),
-        None => match std::env::current_exe() {
-            Ok(path) => path,
-            Err(_) => return,
-        },
-    };
-    let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Shiori RPC\nExec=\"{}\"\nIcon={}\nCategories=Utility;\n",
-        exe.display(),
-        icon_path.display()
-    );
-    let path = apps.join(format!("{app_id}.desktop"));
-    if std::fs::read_to_string(&path).ok().as_deref() == Some(entry.as_str()) {
-        return;
-    }
-    let _ = std::fs::create_dir_all(&apps);
-    let _ = std::fs::write(path, entry);
-}
-
 async fn listen(app: AppHandle) -> ashpd::Result<()> {
     let id = app.config().identifier.clone();
-    ensure_desktop_entry(&id);
+    super::desktop_entry::ensure_entry(&id);
     if let Ok(app_id) = id.parse::<ashpd::AppID>() {
         if let Err(e) = ashpd::register_host_app(app_id).await {
             eprintln!("couldn't register app id: {e}");

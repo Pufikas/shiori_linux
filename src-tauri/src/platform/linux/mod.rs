@@ -13,6 +13,7 @@ pub mod self_update;
 pub mod shell;
 pub mod sound;
 pub mod media_server;
+pub mod desktop_entry;
 
 use std::process::Command;
 use std::hash::{Hash, Hasher};
