@@ -5,6 +5,7 @@ import { call, segmented } from "../ui.js";
 import { fileUrl, pickFile } from "../tauri.js";
 import { previewBackground } from "../background.js";
 import { t } from "../i18n.js";
+import { isLinux } from "../os.js";
 
 const CUSTOM_KEYS = { BG: "Background", SURFACE: "Cards", ACCENT: "Accent", TEXT: "Text" };
 
@@ -72,6 +73,7 @@ export function renderThemeTab(container, save) {
   const names = Object.keys(THEMES);
   const dark = names.filter((n) => THEMES[n].mode === "dark");
   const light = names.filter((n) => THEMES[n].mode === "light");
+  const matchOsText = isLinux ? "Match Linux" : "Match Windows";
 
   const group = (title, tiles) => [
     el("div", { class: "section-title" }, title),
@@ -80,7 +82,7 @@ export function renderThemeTab(container, save) {
 
   const automatic = tile(
     "system",
-    "Match Windows",
+    matchOsText,
     [THEMES.dark, THEMES.light],
     current === "system",
     pick,

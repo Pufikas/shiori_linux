@@ -15,6 +15,7 @@ import { defaultReleaseMedium } from "../release-filters.js";
 import { pullFromVndb } from "../components/vndb-pull.js";
 import { previewCloud } from "../components/cloud-preview.js";
 import { downloadLocaleEmulator } from "../components/play.js";
+import { isLinux } from "../os.js";
 
 const TEMPLATE = await template("settings");
 
@@ -932,7 +933,8 @@ function localeEmulatorRow(row) {
 }
 
 function appSection() {
-  const autostart = toggle("Launch when Windows starts", store.autostart, async (on) => {
+  let text = isLinux ? "Launch when Linux starts" : "Launch when Windows starts"
+  const autostart = toggle(text, store.autostart, async (on) => {
     await call("set_autostart", { enabled: on });
     store.autostart = on;
   });

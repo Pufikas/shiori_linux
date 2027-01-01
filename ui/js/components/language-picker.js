@@ -2,12 +2,14 @@ import { el } from "../dom.js";
 import { t } from "../i18n.js";
 import { store } from "../store.js";
 import { call } from "../ui.js";
+import { isLinux } from "../os.js";
 
 const flag = (code) => el("img", { class: "flag", src: `assets/flags/${code}.png`, alt: "" });
+const sameAsOs = isLinux ? "Same as Linux" : "Same as Windows";
 
 export function languagePicker(
   onPick,
-  { current = store.settings.language || "auto", first = { code: "auto", name: "Same as Windows", flag: "__" }, right = false } = {},
+  { current = store.settings.language || "auto", first = { code: "auto", name: sameAsOs, flag: "__" }, right = false } = {},
 ) {
   const label = el("span");
   const button = el("button", { class: "btn secondary lang-button" }, label, " ▾");
